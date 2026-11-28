@@ -1341,6 +1341,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val expanded = svc.readFullScreenText(2200)
                     if (expanded.length > screenText.length) screenText = expanded
                 }
+                val qNum = Regex("""(?i)\b(?:q|question|no\.?)\s*(\d+)\b""").find(step.target)?.groupValues?.get(1)
+                if (qNum != null && svc != null && !Regex("""(?i)\b$qNum\b""").containsMatchIn(screenText)) {
+                    for (dir in listOf("down", "down", "up", "up", "up")) {
+                        svc.scroll(dir); delay(700L)
+                        val t = svc.readFullScreenText(2200).ifBlank { svc.captureScreenOcr() }
+                        if (Regex("""(?i)\b$qNum\b""").containsMatchIn(t)) { screenText = t; break }
+                    }
+                    if (expanded.length > screenText.length) screenText = expanded
+                }
                 if (screenText.isBlank()) return false to "No readable screen text captured yet—open the question screen first."
                 val qp = "Screen text from another app:\n$screenText\n\nUser request: ${step.target}\nSolve or explain clearly in English."
                 if (isLoaded) { _isNavigating.value = true; activeGoal = step.target; runNextStep(extraNote = qp) }

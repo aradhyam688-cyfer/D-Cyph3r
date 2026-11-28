@@ -303,6 +303,19 @@ class PocketAccessibilityService : AccessibilityService() {
 
 
     fun findPdfDocuments(): List<UiElement> {
+        val obs = observeScreen(140)
+        val w = resources.displayMetrics.widthPixels
+        return obs.elements.filter { el ->
+            val l = el.displayLabel.lowercase()
+            val leftM = el.bounds.left; val rightM = w - el.bounds.right
+            val isWideCard = el.bounds.width() > w * 0.30
+            val isIncoming = leftM < w * 0.30 && rightM > leftM + 8
+            !el.isEditable && isWideCard && isIncoming &&
+                !l.contains("forward") &&
+                (l.contains(".pdf") || Regex("""(?i)\b(?:kb|mb|pages?)\s*•\s*pdf\b""").containsMatchIn(l))
+        }.sortedByDescending { it.bounds.bottom }
+    }
+    private fun findPdfDocumentsLegacyUnused(): List<UiElement> {
         val obs = observeScreen(maxNodes = 50)
         val nonPdf = Regex("""(?i)\.(?:jpg|jpeg|png|webp|mp4|mkv|mp3|ogg|opus|doc|docx|xlsx|zip)\b""")
         val timeRegex = Regex("""\b(\d{1,2}):(\d{2})\s*(am|pm)?\b""", RegexOption.IGNORE_CASE)
@@ -590,13 +603,16 @@ class PocketAccessibilityService : AccessibilityService() {
     }
 
     fun findLinksInChat(dateFilter: String = "", keywordFilter: String = ""): List<UiElement> {
-        val obs = observeScreen(140)
+        val obs = observeScreen(150)
         val w = resources.displayMetrics.widthPixels
         val range = findDateDividerBounds(obs.elements, w, dateFilter)
+        if (dateFilter.isNotBlank() && range == null) return emptyList()
         val urlRegex = Regex("""(?i)(?:https?://|www\.|youtube\.com|youtu\.be|instagram\.com|view on instagram|github\.com|facebook\.com|twitter\.com|x\.com|reddit\.com|spotify\.com|wa\.me/)""")
         val matches = obs.elements
             .filter { el ->
-                !el.isEditable && urlRegex.containsMatchIn(el.displayLabel) &&
+                val leftM = el.bounds.left; val rightM = w - el.bounds.right
+                val isIncoming = leftM < w * 0.28 && rightM > leftM + 10
+                !el.isEditable && isIncoming && urlRegex.containsMatchIn(el.displayLabel) &&
                     (range == null || (el.bounds.top >= range.first && el.bounds.bottom <= range.second))
             }
             .sortedByDescending { it.bounds.bottom }
