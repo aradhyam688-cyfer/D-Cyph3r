@@ -686,6 +686,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "ਦੱਸ" to "tell", "ਸੁਣਾਓ" to "summarise", "ਵਾਪਸ" to "back", "ਬੰਦ" to "off"
         )
         scriptMap.forEach { (k, v) -> t = t.replace(k, " $v ") }
+        t = t
+            .replace(Regex("""(?i)\b(?:thing|thnk|thk)\s+(?=and\s+(?:message|msg|send|email)|message|msg)\b"""), "think ")
+            .replace(Regex("""(?i)\b(?:messge|mesage|massege|messaage)\b"""), "message")
+            .replace(Regex("""(?i)\b(?:watsapp|whatsap|whtsapp)\b"""), "whatsapp")
+            .replace(Regex("""(?i)\b(?:youtbe|utube|yutube)\b"""), "youtube")
+            .replace(Regex("""(?i)\b(?:sumarise|sumarize|summrize)\b"""), "summarise")
         t = t.replace(Regex("""(?i)^(?:hey\s+ultron|ultron|please|pls|plz|can\s+you|could\s+you|would\s+you|just|bro|yaar|kindly|ek\s+kaam\s+kar)[,\s]+"""), "")
             .replace(Regex("""(?i)\b(please|pls|plz|kindly)\b"""), " ")
             .replace(Regex("""(?i)\b(?:send\s+(?:a\s+)?message\s+to|message\s+to|msg|msgs)\b"""), "message").replace(Regex("""(?i)\bsend\s+(?!email\b|mail\b)"""), "message ")
@@ -862,6 +868,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (ord != null) steps.add(PlannedStep(TaskAction.TAP_ORDINAL, target = ord))
                     else if (target.isNotEmpty()) steps.add(PlannedStep(TaskAction.TAP_TARGET, target = target))
                 }
+            }
+        }
+        if (steps.isEmpty()) {
+            val words = lowerAll.split(Regex("""\s+""")).filter { it.isNotBlank() }
+            val stop = setOf("the","a","an","to","in","on","at","for","of","and","then","with","from","by","me","my","is","it","last","latest","open","send","sent","link","pdf","document","whatsapp","youtube","search","call","message","summarise","please")
+            val contentWords = words.filter { it !in stop }
+            when {
+                lowerAll.contains("youtube") && (lowerAll.contains("shorts") || lowerAll.contains("doomscroll")) ->
+                    return listOf(PlannedStep(TaskAction.OPEN_APP, "YouTube"), PlannedStep(TaskAction.DOOMSCROLL))
+                lowerAll.contains("youtube") && contentWords.isNotEmpty() ->
+                    return listOf(PlannedStep(TaskAction.OPEN_APP, "YouTube"), PlannedStep(TaskAction.SEARCH, contentWords.joinToString(" ")))
+                (lowerAll.contains("pdf") || lowerAll.contains("link")) && contentWords.isNotEmpty() -> {
+                    val act = if (lowerAll.contains("link")) TaskAction.FIND_OPEN_LINK else TaskAction.FIND_OPEN_PDF
+                    return listOf(PlannedStep(TaskAction.OPEN_APP, "WhatsApp"), PlannedStep(TaskAction.TAP_TARGET, contentWords.first()), PlannedStep(act))
+                }
+                lowerAll.contains("call") && contentWords.isNotEmpty() ->
+                    return listOf(PlannedStep(TaskAction.CALL_CONTACT, target = contentWords.first()))
             }
         }
         return steps
