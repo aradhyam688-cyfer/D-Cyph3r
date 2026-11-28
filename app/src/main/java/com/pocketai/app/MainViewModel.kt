@@ -1348,7 +1348,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         val t = svc.readFullScreenText(2200).ifBlank { svc.captureScreenOcr() }
                         if (Regex("""(?i)\b$qNum\b""").containsMatchIn(t)) { screenText = t; break }
                     }
-                    if (expanded.length > screenText.length) screenText = expanded
                 }
                 if (screenText.isBlank()) return false to "No readable screen text captured yet—open the question screen first."
                 val qp = "Screen text from another app:\n$screenText\n\nUser request: ${step.target}\nSolve or explain clearly in English."
