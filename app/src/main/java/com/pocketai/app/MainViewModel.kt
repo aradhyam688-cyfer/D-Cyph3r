@@ -608,58 +608,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deletePlugin(p: PluginEntity) { viewModelScope.launch(Dispatchers.IO) { pluginDao.delete(p); refreshAnalyticsAndKb() } }
 
     private suspend fun planSearchQueries(topic: String, fallback: List<String>): List<String> {
+        if (_cloudConfig.value.apiKey.isBlank() || _offlineOnly.value) return fallback
         val qPrompt = "Output ONLY 3 short, specific web search queries (one per line, no numbers, no bullets, no quotes) to thoroughly research: $topic"
-        val raw = if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) {
-            val cfg = _cloudConfig.value
-            runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, qPrompt) }.getOrDefault("")
-        } else if (isLoaded) {
-            val buf = StringBuilder()
-            val colJob = viewModelScope.launch(Dispatchers.IO) {
-                _llmFlow.collect { ev -> if (ev is LlamaHelper.LLMEvent.Ongoing) buf.append(ev.word) }
-            }
-            runCatching {
-                llamaHelper.stopPrediction(); delay(120L)
-                llamaHelper.predict("<|im_start|>user\n$qPrompt<|im_end|>\n<|im_start|>assistant\n")
-                var waited = 0L
-                while (waited < 12000L) { delay(150L); waited += 150L; if (!_isGenerating.value && buf.isNotEmpty()) break }
-            }
-            colJob.cancel()
-            buf.toString()
-        } else ""
+        val cfg = _cloudConfig.value
+        val raw = runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, qPrompt) }.getOrDefault("")
         val parsed = raw.lines()
             .map { it.replace(Regex("""^[\d.\-*•)\s"']+"""), "").replace("\u0022", "").trim() }
             .filter { it.length in 5..85 && !it.contains("[TOOL:") }
             .distinct().take(3)
         return if (parsed.isNotEmpty()) parsed else fallback
-    }
-
-    private fun resolveInstalledApp(query: String): String {
-        val q = query.lowercase().trim()
-        val pm = getApplication<Application>().packageManager
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val apps = runCatching { pm.queryIntentActivities(intent, 0) }.getOrDefault(emptyList())
-        val exact = apps.firstOrNull { it.loadLabel(pm).toString().equals(q, true) }
-        val partial = exact ?: apps.firstOrNull { it.loadLabel(pm).toString().lowercase().contains(q) }
-        return partial?.activityInfo?.packageName ?: query
-    }
-
-    private suspend fun rewriteIntentWithModel(raw: String): List<PlannedStep> {
-        val prompt = "Convert this user request into ONE short canonical command (examples: 'open <app>', 'message <person> <text>', 'call <person>', 'open youtube and search <query>') OR reply 'CHAT' if it is just a question/conversation. Output ONLY the command or CHAT:\n$raw"
-        val out = if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) {
-            val cfg = _cloudConfig.value
-            runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, prompt) }.getOrDefault("CHAT")
-        } else if (isLoaded) {
-            val buf = StringBuilder()
-            val j = viewModelScope.launch(Dispatchers.IO) { _llmFlow.collect { ev -> if (ev is LlamaHelper.LLMEvent.Ongoing) buf.append(ev.word) } }
-            runCatching {
-                llamaHelper.stopPrediction(); delay(100L)
-                llamaHelper.predict("<|im_start|>user\n$prompt<|im_end|>\n<|im_start|>assistant\n")
-                var w = 0L; while (w < 8000L) { delay(120L); w += 120L; if (!_isGenerating.value && buf.isNotEmpty()) break }
-            }
-            j.cancel(); buf.toString()
-        } else "CHAT"
-        val clean = out.lines().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-        return if (clean.isBlank() || clean.equals("CHAT", true)) emptyList() else buildPlan(clean)
     }
 
     fun runResearch(topic: String) {
