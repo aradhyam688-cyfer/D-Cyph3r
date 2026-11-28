@@ -35,9 +35,28 @@ class PocketAccessibilityService : AccessibilityService() {
         private set
     private var lastCacheTime = 0L
 
+    private fun startForegroundCompat() {
+        runCatching {
+            val chId = "dcypher_acc"
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(chId) == null) {
+                nm.createNotificationChannel(android.app.NotificationChannel(chId, "D-Cyph3r Accessibility", android.app.NotificationManager.IMPORTANCE_MIN))
+            }
+            val n = android.app.Notification.Builder(this, chId)
+                .setContentTitle("D-Cyph3r Active")
+                .setContentText("Accessibility automation ready")
+                .setSmallIcon(android.R.drawable.ic_menu_compass)
+                .setOngoing(true)
+                .build()
+            if (Build.VERSION.SDK_INT >= 34) startForeground(101, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            else startForeground(101, n)
+        }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        startForegroundCompat()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -60,6 +79,7 @@ class PocketAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: Intent?): Boolean {
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         instance = null
         return super.onUnbind(intent)
     }

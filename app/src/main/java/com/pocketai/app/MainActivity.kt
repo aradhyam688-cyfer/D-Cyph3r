@@ -31,6 +31,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -146,6 +150,42 @@ private fun GlassPillNavBar(activeTab: Int, accentColor: Color, borderColor: Col
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ColorWheelPicker(selectedColor: Color, onColorChange: (Color) -> Unit) {
+    var valBright by remember { mutableStateOf(1f) }
+    var lastHue by remember { mutableStateOf(0f) }
+    var lastSat by remember { mutableStateOf(0.8f) }
+    fun pickAt(x: Float, y: Float, sizePx: Float) {
+        val r = sizePx / 2f
+        val dx = x - r; val dy = y - r
+        val dist = kotlin.math.hypot(dx, dy)
+        if (dist <= r) {
+            val angle = ((Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble())) + 360.0) % 360.0).toFloat()
+            val sat = (dist / r).coerceIn(0f, 1f)
+            lastHue = angle; lastSat = sat
+            onColorChange(Color.hsv(angle, sat, valBright))
+        }
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(modifier = Modifier.size(160.dp)) {
+            androidx.compose.foundation.Canvas(
+                modifier = Modifier.fillMaxSize()
+                    .pointerInput(Unit) { detectTapGestures { off -> pickAt(off.x, off.y, size.width.toFloat()) } }
+                    .pointerInput(Unit) { detectDragGestures { ch, _ -> ch.consume(); pickAt(ch.position.x, ch.position.y, size.width.toFloat()) } }
+            ) {
+                val r = size.minDimension / 2f
+                val hues = (0..360 step 15).map { Color.hsv(it.toFloat(), 1f, valBright) }
+                drawCircle(Brush.sweepGradient(hues), radius = r)
+                drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = valBright), Color.Transparent), radius = r), radius = r)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(modifier = Modifier.size(26.dp).clip(CircleShape).background(selectedColor).border(1.dp, Color.White, CircleShape))
+            Slider(value = valBright, onValueChange = { valBright = it; onColorChange(Color.hsv(lastHue, lastSat, it)) }, valueRange = 0.25f..1f, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -492,6 +532,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                                 .clickable { selAccent = hex })
                         }
                     }
+                    ColorWheelPicker(selectedColor = Color(selAccent), onColorChange = { c -> selAccent = c.toArgb().toLong() and 0xFFFFFFFFL })
                     Text("Background")
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(0 to "Glass", 1 to "AMOLED", 2 to "Slate").forEach { (id, lbl) ->
