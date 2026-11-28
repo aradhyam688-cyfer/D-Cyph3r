@@ -1514,21 +1514,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_offlineOnly.value) return false
         if (Regex("""(?i)\b(?:news|headline|headlines|latest|today|current|situation|price|rate|market|weather|score|update|updates|2025|2026)\b""").containsMatchIn(topic)) return true
         if (_liveWeb.value) return true
-        val q = "Does this topic require web search (niche/technical topic, specific product/app, obscure facts, or current info) rather than everyday common knowledge? Reply ONLY YES or NO:\n$topic"
-        val ans = if (_cloudConfig.value.apiKey.isNotBlank()) {
+        if (_cloudConfig.value.apiKey.isNotBlank()) {
             val cfg = _cloudConfig.value
-            runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, q) }.getOrDefault("NO")
-        } else if (isLoaded) {
-            val buf = StringBuilder()
-            val j = viewModelScope.launch(Dispatchers.IO) { _llmFlow.collect { ev -> if (ev is LlamaHelper.LLMEvent.Ongoing) buf.append(ev.word) } }
-            runCatching {
-                llamaHelper.stopPrediction(); delay(80L)
-                llamaHelper.predict("<|im_start|>user\n$q<|im_end|>\n<|im_start|>assistant\n")
-                var w = 0L; while (w < 4000L) { delay(100L); w += 100L; if (!_isGenerating.value && buf.isNotEmpty()) break }
-            }
-            j.cancel(); buf.toString()
-        } else "NO"
-        return ans.trim().uppercase().startsWith("YES")
+            val q = "Does this topic require web search (niche/technical topic, specific product/app, obscure facts, or current info) rather than everyday common knowledge? Reply ONLY YES or NO:\n$topic"
+            val ans = runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, q) }.getOrDefault("NO")
+            return ans.trim().uppercase().startsWith("YES")
+        }
+        return Regex("""(?i)\b(?:pipeline|n8n|ffmpeg|whisper|api|sdk|app|software|theorem|law|protocol|vs|compare)\b""").containsMatchIn(topic)
     }
 
     private suspend fun maybeFetchTopicWeb(topic: String): String {
