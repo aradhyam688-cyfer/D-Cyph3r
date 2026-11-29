@@ -446,7 +446,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                                     dlDone = NeuralVoiceEngine.isDownloaded(appCtx, neuralId); dlPct = null
                                 }
                             }) { Text(when { dlPct != null -> "Downloading $dlPct%"; dlDone -> "Re-download"; else -> "Download Voice" }) }
-                            if (dlDone) Text("Ready", color = Color(0xFF4ADE80), style = MaterialTheme.typography.labelMedium)
+                            if (dlDone) Text(NeuralVoiceEngine.lastError ?: "Ready", color = if (NeuralVoiceEngine.lastError != null) Color(0xFFFF6B6B) else Color(0xFF4ADE80), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                     OutlinedButton(onClick = { voice.setNeuralVoice(useNeural, neuralId, rate); voice.applyVoiceSettings(selVoice, pitch, rate, langTag, metallic); voice.speak("There are no strings on me.") }) { Text("Test Voice") }

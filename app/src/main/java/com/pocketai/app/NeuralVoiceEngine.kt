@@ -15,6 +15,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.math.tanh
 
@@ -29,6 +30,7 @@ object NeuralVoiceEngine {
     @Volatile private var tts: OfflineTts? = null
     @Volatile private var loadedVoiceId: String? = null
     @Volatile private var activeTrack: AudioTrack? = null
+    @Volatile var lastError: String? = null
 
     fun voiceDir(ctx: Context, id: String) = File(ctx.filesDir, "neural_voices/$id")
     fun isDownloaded(ctx: Context, id: String): Boolean {
@@ -70,11 +72,11 @@ object NeuralVoiceEngine {
 
     @Synchronized
     fun ensureLoaded(ctx: Context, id: String): Boolean {
-        if (!isDownloaded(ctx, id)) return false
+        if (!isDownloaded(ctx, id)) { lastError = "Model files missing"; return false }
         if (tts != null && loadedVoiceId == id) return true
         tts?.free(); tts = null
         val d = voiceDir(ctx, id)
-        val onnx = d.listFiles()?.firstOrNull { it.extension == "onnx" } ?: return false
+        val onnx = d.listFiles()?.firstOrNull { it.extension == "onnx" } ?: run { lastError = "No .onnx file"; return false }
         val espeak = File(d, "espeak-ng-data")
         val cfg = OfflineTtsConfig(
             model = OfflineTtsModelConfig(
@@ -86,37 +88,54 @@ object NeuralVoiceEngine {
             )
         )
         tts = OfflineTts(assetManager = null, config = cfg)
-        loadedVoiceId = id
+        loadedVoiceId = id; lastError = null
         return true
     }
 
     fun speak(ctx: Context, id: String, text: String, speed: Float, ultronDsp: Boolean): Boolean {
-        if (!ensureLoaded(ctx, id)) return false
-        val audio = tts?.generate(text = text, sid = 0, speed = speed) ?: return false
-        val sr = audio.sampleRate
-        val raw = audio.samples
-        val pcm = ShortArray(raw.size)
-        if (!ultronDsp) {
-            for (i in raw.indices) pcm[i] = (raw[i].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
-        } else {
-            val d1 = (sr * 0.018).toInt(); val d2 = (sr * 0.031).toInt()
-            for (i in raw.indices) {
-                val dry = raw[i]
-                val low = raw[(i * 0.82).toInt().coerceIn(0, raw.lastIndex)]
-                val mod = ((sr * 0.004) * (1.0 + sin(2.0 * Math.PI * 0.9 * i / sr))).toInt()
-                val flg = raw[(i - mod).coerceIn(0, raw.lastIndex)]
-                val rev = (if (i > d1) raw[i - d1] * 0.28f else 0f) + (if (i > d2) raw[i - d2] * 0.18f else 0f)
-                val mix = tanh(((dry * 0.55f + low * 0.48f + flg * 0.25f + rev) * 1.45).toDouble()).toFloat()
-                pcm[i] = (mix.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+        return try {
+            if (!ensureLoaded(ctx, id)) return false
+            val audio = tts?.generate(text = text, sid = 0, speed = speed) ?: run { lastError = "TTS generate returned null"; return false }
+            val sr = audio.sampleRate; val raw = audio.samples
+            if (raw.isEmpty()) { lastError = "Empty audio"; return false }
+            val pcm = ShortArray(raw.size)
+            if (!ultronDsp) {
+                for (i in raw.indices) pcm[i] = (raw[i].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+            } else {
+                val win = (sr * 0.025).toInt().coerceAtLeast(128)
+                val d1 = (sr * 0.016).toInt(); val d2 = (sr * 0.029).toInt()
+                for (i in raw.indices) {
+                    val dry = raw[i]
+                    val ph1 = (i % win).toFloat() / win
+                    val ph2 = ((i + win / 2) % win).toFloat() / win
+                    val w1 = 1f - abs(2f * ph1 - 1f); val w2 = 1f - abs(2f * ph2 - 1f)
+                    val s1 = raw[(i - (ph1 * win * 0.18f).toInt()).coerceIn(0, raw.lastIndex)]
+                    val s2 = raw[(i - (ph2 * win * 0.18f).toInt()).coerceIn(0, raw.lastIndex)]
+                    val low = s1 * w1 + s2 * w2
+                    val mod = ((sr * 0.0035) * (1.0 + sin(2.0 * Math.PI * 1.1 * i / sr))).toInt()
+                    val flg = raw[(i - mod).coerceIn(0, raw.lastIndex)]
+                    val rev = (if (i > d1) raw[i - d1] * 0.25f else 0f) + (if (i > d2) raw[i - d2] * 0.15f else 0f)
+                    val mix = tanh(((dry * 0.55f + low * 0.50f + flg * 0.25f + rev) * 1.45).toDouble()).toFloat()
+                    pcm[i] = (mix.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+                }
             }
+            stop()
+            val minBuf = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(4096)
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .setAudioFormat(AudioFormat.Builder().setSampleRate(sr).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(minBuf).build()
+            activeTrack = track; track.play()
+            var off = 0
+            while (off < pcm.size && activeTrack === track) {
+                val chunk = minOf(4096, pcm.size - off)
+                track.write(pcm, off, chunk)
+                off += chunk
+            }
+            lastError = null; true
+        } catch (t: Throwable) {
+            lastError = "${t.javaClass.simpleName}: ${t.message}"
+            false
         }
-        stop()
-        val bufBytes = pcm.size * 2
-        val track = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-            .setAudioFormat(AudioFormat.Builder().setSampleRate(sr).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(bufBytes).build()
-        track.write(pcm, 0, pcm.size); activeTrack = track; track.play()
-        return true
     }
 }
