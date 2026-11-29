@@ -1471,12 +1471,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     delay(1500L)
                     if (svc.isShortsAd()) { appendMessage("Tool", "Skipped ad: ${svc.scroll("down")}"); continue }
                     var maxSeen = 0f; var elapsedMs = 0L; var sawBar = false
-                    while (_isNavigating.value && elapsedMs < 90000L) {
+                    while (_isNavigating.value && elapsedMs < 60000L) {
                         if (svc.isShortsAd()) break
                         val p = svc.getShortsBarProgress()
-                        if (p != null) { sawBar = true; if (p >= 0.95f || (maxSeen >= 0.78f && p <= 0.15f)) break; if (p > maxSeen) maxSeen = p }
-                        else if (!sawBar && elapsedMs >= 25000L) break
-                        delay(1200L); elapsedMs += 1200L
+                        if (p != null) {
+                            sawBar = true
+                            if (p >= 0.90f || (maxSeen >= 0.45f && p < maxSeen - 0.35f)) break
+                            if (p > maxSeen) maxSeen = p
+                        } else if ((!sawBar && elapsedMs >= 15000L) || (sawBar && maxSeen >= 0.60f && elapsedMs >= 18000L)) break
+                        delay(500L); elapsedMs += 500L
                     }
                     if (!_isNavigating.value) break
                     appendMessage("Tool", svc.scroll("down"))
@@ -1747,13 +1750,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .filter { (it.role == "You" || it.role == "Assistant" || it.role.startsWith("Cloud")) && it.text.isNotBlank() }
             .takeLast(maxMsgs)
         if (recent.isEmpty()) return ""
-        return "\nRecent conversation:\n" + recent.joinToString("\n") { "${it.role}: ${it.text.replace("\n", " ").take(maxCharsEach)}" }
+        return "\nRecent conversation:\n" + recent.joinToString("\n") { "${it.role}: ${if (it.role == "Assistant" && it.text.trimStart().startsWith("Subject:")) "[Previous email draft]" else it.text.replace("\n", " ").take(maxCharsEach)}" }
     }
 
     private fun runNextStep(extraNote: String?) {
         if (!_isNavigating.value) return
         _isGenerating.value = true
-        val historyTurns = _messages.value.filter { (it.role == "You" || it.role == "Assistant") && it.text.isNotBlank() }.takeLast(_modelConfig.value.historyTurns.coerceIn(1, 12))
+        val historyTurns = _messages.value.filter { (it.role == "You" || it.role == "Assistant") && it.text.isNotBlank() }.takeLast(_modelConfig.value.historyTurns.coerceIn(1, 12)).map { if (it.role == "Assistant" && it.text.trimStart().startsWith("Subject:")) it.copy(text = "[Previous email draft]") else it }
         appendMessage("Assistant", "") { id -> currentAssistantMsgId = id }
         viewModelScope.launch(Dispatchers.IO) {
         val rawScreen = PocketAccessibilityService.instance?.getCompressedScreen()

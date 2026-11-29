@@ -30,6 +30,7 @@ object NeuralVoiceEngine {
     @Volatile private var tts: OfflineTts? = null
     @Volatile private var loadedVoiceId: String? = null
     @Volatile private var activeTrack: AudioTrack? = null
+    private val trackLock = Any()
     @Volatile var lastError: String? = null
 
     fun voiceDir(ctx: Context, id: String) = File(ctx.filesDir, "neural_voices/$id")
@@ -38,7 +39,7 @@ object NeuralVoiceEngine {
         return d.exists() && File(d, "tokens.txt").exists() && (d.listFiles()?.any { it.extension == "onnx" } == true)
     }
 
-    fun stop() { runCatching { activeTrack?.stop(); activeTrack?.release() }; activeTrack = null }
+    fun stop() { synchronized(trackLock) { runCatching { activeTrack?.pause(); activeTrack?.flush(); activeTrack?.stop(); activeTrack?.release() }; activeTrack = null } }
 
     fun downloadVoice(ctx: Context, id: String, onProgress: (Int) -> Unit) {
         val root = File(ctx.filesDir, "neural_voices").apply { mkdirs() }
@@ -124,12 +125,19 @@ object NeuralVoiceEngine {
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 .setAudioFormat(AudioFormat.Builder().setSampleRate(sr).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                 .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(minBuf).build()
-            activeTrack = track; track.play()
+            synchronized(trackLock) {
+                if (track.state != AudioTrack.STATE_INITIALIZED) { lastError = "AudioTrack init failed"; return false }
+                activeTrack = track; track.play()
+            }
             var off = 0
-            while (off < pcm.size && activeTrack === track) {
+            while (off < pcm.size) {
                 val chunk = minOf(4096, pcm.size - off)
-                track.write(pcm, off, chunk)
-                off += chunk
+                val wrote = synchronized(trackLock) {
+                    if (activeTrack !== track || track.state != AudioTrack.STATE_INITIALIZED) -1
+                    else track.write(pcm, off, chunk)
+                }
+                if (wrote <= 0) break
+                off += wrote
             }
             lastError = null; true
         } catch (t: Throwable) {
