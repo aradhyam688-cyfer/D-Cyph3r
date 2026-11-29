@@ -147,10 +147,20 @@ class PocketAccessibilityService : AccessibilityService() {
                     styleBtn(this, accent, Color.parseColor("#0A0A0E"))
                     setOnClickListener {
                         val q = input.text.toString().trim().ifBlank { "summarise this screen" }
-                        ansView.text = "Reading & thinking..."
                         val cb = onFloatingQuery
-                        if (cb == null) ansView.text = "Open D-Cyph3r once to activate."
-                        else cb.invoke(q) { res -> Handler(Looper.getMainLooper()).post { ansView.text = res } }
+                        if (cb == null) { ansView.text = "Open D-Cyph3r once to activate."; return@setOnClickListener }
+                        wrap.visibility = View.GONE
+                        Handler(Looper.getMainLooper()).postDelayed({
+                            cb.invoke(q) { res ->
+                                Handler(Looper.getMainLooper()).post {
+                                    wrap.visibility = View.VISIBLE
+                                    ansView.text = res
+                                }
+                            }
+                            Handler(Looper.getMainLooper()).postDelayed({
+                                if (wrap.visibility != View.VISIBLE) { wrap.visibility = View.VISIBLE; ansView.text = "Thinking..." }
+                            }, 1800L)
+                        }, 250L)
                     }
                 }
                 val copyBtn = Button(this).apply {
