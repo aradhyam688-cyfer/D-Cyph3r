@@ -619,6 +619,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return if (parsed.isNotEmpty()) parsed else fallback
     }
 
+    private suspend fun rewriteIntentWithModel(raw: String): List<PlannedStep> {
+        if (_cloudConfig.value.apiKey.isBlank() || _offlineOnly.value) return emptyList()
+        val cfg = _cloudConfig.value
+        val prompt = "Convert this user request into ONE short canonical command (examples: 'open <app>', 'message <person> <text>', 'call <person>', 'open youtube and search <query>') OR reply 'CHAT' if it is just a question/conversation. Output ONLY the command or CHAT:\n$raw"
+        val out = runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, prompt) }.getOrDefault("CHAT")
+        val clean = out.lines().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+        return if (clean.isBlank() || clean.equals("CHAT", true)) emptyList() else buildPlan(clean)
+    }
+
     fun runResearch(topic: String) {
         if (topic.isBlank()) return
         if (_offlineOnly.value || !isOnline()) {
