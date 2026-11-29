@@ -38,9 +38,13 @@ object CloudHelper {
             for (u in urls.take(maxPages)) {
                 val html = runCatching { httpGet(u) }.getOrDefault("")
                 if (html.isBlank()) continue
-                val clean = html
-                    .replace(Regex("""<(script|style|nav|footer|header)[^>]*>.*?</\1>""", RegexOption.DOT_MATCHES_ALL), " ")
-                    .replace(Regex("<[^>]+>"), " ")
+                val paras = Regex("""<p[^>]*>(.*?)</p>""", RegexOption.DOT_MATCHES_ALL).findAll(html)
+                    .map { it.groupValues[1].replace(Regex("<[^>]+>"), " ").trim() }
+                    .filter { it.length > 45 }.take(6).joinToString(" ")
+                val clean = paras.ifBlank {
+                    html.replace(Regex("""<(script|style|nav|footer|header|aside)[^>]*>.*?</\1>""", RegexOption.DOT_MATCHES_ALL), " ")
+                        .replace(Regex("<[^>]+>"), " ")
+                }
                     .replace("&amp;", "&").replace("&nbsp;", " ").replace("&#0183;", "·").replace("&#39;", "'").replace("&quot;", "\"")
                     .replace(Regex("""\s+"""), " ").trim()
                 if (clean.length > 120) out.add(u to clean.take(650))
