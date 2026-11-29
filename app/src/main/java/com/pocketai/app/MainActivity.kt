@@ -40,6 +40,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -661,9 +662,22 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                         else -> Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
                             Surface(color = GlassFill, shape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.widthIn(max = 320.dp)) {
                                 Column(modifier = Modifier.padding(12.dp)) {
-                                    Text(msg.role, style = MaterialTheme.typography.labelSmall, color = accentColor)
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text(msg.role, style = MaterialTheme.typography.labelSmall, color = accentColor)
+                                        if (msg.text.isNotBlank()) {
+                                            IconButton(onClick = {
+                                                (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                                                    .setPrimaryClip(android.content.ClipData.newPlainText("D-Cyph3r", msg.text))
+                                                android.widget.Toast.makeText(context, "Copied!", android.widget.Toast.LENGTH_SHORT).show()
+                                            }, modifier = Modifier.size(24.dp)) {
+                                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = Color(0xFF9C9CA8), modifier = Modifier.size(15.dp))
+                                            }
+                                        }
+                                    }
                                     Spacer(Modifier.height(2.dp))
-                                    Text(if (msg.text.isBlank() && isGenerating) AnnotatedString("Processing...") else formatRichText(msg.text), color = if (msg.text.isBlank()) accentColor.copy(alpha = 0.85f) else Color(0xFFF0F0F5))
+                                    SelectionContainer {
+                                        Text(if (msg.text.isBlank() && isGenerating) AnnotatedString("Processing...") else formatRichText(msg.text), color = if (msg.text.isBlank()) accentColor.copy(alpha = 0.85f) else Color(0xFFF0F0F5))
+                                    }
                                 }
                             }
                         }
