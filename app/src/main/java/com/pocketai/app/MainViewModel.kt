@@ -125,6 +125,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val offlineOnly = _offlineOnly.asStateFlow()
     private val _devMode = MutableStateFlow(prefs.getBoolean("devMode", false))
     val devMode = _devMode.asStateFlow()
+    private val _confirmEveryTask = MutableStateFlow(prefs.getBoolean("confirmEveryTask", false))
+    val confirmEveryTask = _confirmEveryTask.asStateFlow()
     private val _floatingMode = MutableStateFlow(false)
     val floatingMode = _floatingMode.asStateFlow()
     private val _stepDebugger = MutableStateFlow(false)
@@ -597,6 +599,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun toggleConfirmEveryTask() {
+        val next = !_confirmEveryTask.value
+        prefs.edit().putBoolean("confirmEveryTask", next).apply()
+        _confirmEveryTask.value = next
+    }
     fun toggleDevMode() {
         val next = !_devMode.value
         prefs.edit().putBoolean("devMode", next).apply()
@@ -1703,6 +1710,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val reply = _messages.value.lastOrNull()?.text.orEmpty()
         val openMatch = openAppRegex.find(reply)
         if (openMatch != null) { _pendingConfirmation.value = PendingAction("Allow Ultron to launch this app?\n${openMatch.value}", openMatch.value); return }
+        if (_confirmEveryTask.value) {
+            val anyTool = Regex("""\[TOOL:[^\]]+\]""").find(reply)
+            if (anyTool != null) {
+                updateTask { it.copy(status = TaskStatus.WAITING_CONFIRMATION) }
+                _pendingConfirmation.value = PendingAction("Allow D-Cyph3r to run this action?\n${anyTool.value}", anyTool.value)
+                return
+            }
+        }
         if (!reply.contains("[TOOL:")) {
             _isNavigating.value = false
             val cfg = _cloudConfig.value

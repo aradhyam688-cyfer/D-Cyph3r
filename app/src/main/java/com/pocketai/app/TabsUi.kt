@@ -95,6 +95,7 @@ fun ToolsManagerTab(
 ) {
     val context = LocalContext.current
     val offlineOnly by vm.offlineOnly.collectAsState()
+    val confirmEveryTask by vm.confirmEveryTask.collectAsState()
     val devMode by vm.devMode.collectAsState()
     val stepDbg by vm.stepDebugger.collectAsState()
     val activeProf by vm.activeProfile.collectAsState()
@@ -139,6 +140,7 @@ fun ToolsManagerTab(
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = offlineOnly, onClick = { vm.toggleOfflineOnly() }, label = { Text("Strict Offline") })
+                    FilterChip(selected = confirmEveryTask, onClick = { vm.toggleConfirmEveryTask() }, label = { Text("Confirm Tasks") })
                     FilterChip(selected = devMode, onClick = { vm.toggleDevMode() }, label = { Text("Dev Mode") })
                     FilterChip(selected = stepDbg, onClick = { vm.toggleStepDebugger() }, label = { Text("Step Debugger") })
                 }
