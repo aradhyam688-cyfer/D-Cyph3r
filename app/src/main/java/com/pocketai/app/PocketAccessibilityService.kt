@@ -76,10 +76,95 @@ class PocketAccessibilityService : AccessibilityService() {
         }
     }
 
+    private var floatOverlayView: View? = null
+
+    fun setFloatingOverlayEnabled(enabled: Boolean) {
+        Handler(Looper.getMainLooper()).post {
+            runCatching { floatOverlayView?.let { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(it) }; floatOverlayView = null }
+            if (!enabled) return@post
+            val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val lp = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
+            ).apply { gravity = Gravity.TOP or Gravity.END; x = 18; y = 260 }
+
+            fun showPill() {
+                wrap.removeAllViews()
+                lp.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                lp.width = WindowManager.LayoutParams.WRAP_CONTENT
+                val pill = TextView(this).apply {
+                    text = "D-Cyph3r"
+                    setTextColor(Color.WHITE); textSize = 12f
+                    setBackgroundColor(Color.parseColor("#DD14141A"))
+                    setPadding(26, 16, 26, 16)
+                    setOnClickListener { showPanel() }
+                }
+                wrap.addView(pill)
+                runCatching { wm.updateViewLayout(wrap, lp) }
+            }
+
+            fun showPanel() {
+                wrap.removeAllViews()
+                lp.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                lp.width = (resources.displayMetrics.widthPixels * 0.88f).toInt()
+                val panel = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setBackgroundColor(Color.parseColor("#EE121218"))
+                    setPadding(24, 20, 24, 20)
+                }
+                val input = android.widget.EditText(this).apply {
+                    hint = "Ask about this PDF (e.g. solve Q12)"
+                    setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); textSize = 14f
+                }
+                val ansView = TextView(this).apply {
+                    setTextColor(Color.parseColor("#E8E8F0")); textSize = 13f
+                    movementMethod = android.text.method.ScrollingMovementMethod()
+                    maxLines = 10
+                }
+                val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                val askBtn = Button(this).apply {
+                    text = "Solve"
+                    setOnClickListener {
+                        val q = input.text.toString().trim().ifBlank { "summarise this screen" }
+                        ansView.text = "Reading PDF & thinking..."
+                        val cb = onFloatingQuery
+                        if (cb == null) ansView.text = "Open D-Cyph3r once to activate."
+                        else cb.invoke(q) { res -> Handler(Looper.getMainLooper()).post { ansView.text = res } }
+                    }
+                }
+                val copyBtn = Button(this).apply {
+                    text = "Copy"
+                    setOnClickListener {
+                        (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                            .setPrimaryClip(android.content.ClipData.newPlainText("D-Cyph3r", ansView.text.toString()))
+                    }
+                }
+                val minBtn = Button(this).apply { text = "Minimize"; setOnClickListener { showPill() } }
+                btnRow.addView(askBtn); btnRow.addView(copyBtn); btnRow.addView(minBtn)
+                panel.addView(input); panel.addView(btnRow); panel.addView(ansView)
+                wrap.addView(panel)
+                runCatching { wm.updateViewLayout(wrap, lp) }
+            }
+
+            val pill = TextView(this).apply {
+                text = "D-Cyph3r"
+                setTextColor(Color.WHITE); textSize = 12f
+                setBackgroundColor(Color.parseColor("#DD14141A"))
+                setPadding(26, 16, 26, 16)
+                setOnClickListener { showPanel() }
+            }
+            wrap.addView(pill)
+            floatOverlayView = wrap
+            runCatching { wm.addView(wrap, lp) }
+        }
+    }
+
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: Intent?): Boolean {
-        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        runCatching { setFloatingOverlayEnabled(false); stopForeground(STOP_FOREGROUND_REMOVE) }
         instance = null
         return super.onUnbind(intent)
     }
@@ -837,8 +922,8 @@ class PocketAccessibilityService : AccessibilityService() {
     }
 
     companion object {
-        @Volatile
-        var instance: PocketAccessibilityService? = null
+        @Volatile var instance: PocketAccessibilityService? = null
             private set
+        @Volatile var onFloatingQuery: ((String, (String) -> Unit) -> Unit)? = null
     }
 }

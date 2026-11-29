@@ -220,6 +220,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
     var showPalette by remember { mutableStateOf(openPal) }
     var showVisionDialog by remember { mutableStateOf(false) }
     val dbgWait by vm.debugWaiting.collectAsState()
+    val floatMode by vm.floatingMode.collectAsState()
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let { vm.analyzeImageUri(it) } }
     val kbPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.importKnowledgeDoc(it, it.lastPathSegment ?: "doc") } }
     val vlmPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION); vm.saveVisionConfig(vm.visionConfig.value.copy(modelUri = it.toString(), modelName = it.lastPathSegment ?: "VLM")) } }
@@ -628,6 +629,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                 FilledTonalIconButton(colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = GlassFill, contentColor = Color.White), modifier = Modifier.border(1.dp, dynBorder, CircleShape), onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Icon(Icons.Rounded.AccessibilityNew, contentDescription = "Access") }
                 FilterChip(selected = fastAuto, onClick = { vm.toggleFastAuto() }, leadingIcon = { Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(16.dp)) }, label = { Text("Fast") })
                 FilterChip(selected = liveWeb, onClick = { vm.toggleLiveWeb() }, leadingIcon = { Icon(Icons.Rounded.Public, contentDescription = null, modifier = Modifier.size(16.dp)) }, label = { Text("Web") })
+                FilterChip(selected = floatMode, onClick = { vm.toggleFloatingMode() }, leadingIcon = { Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = null, modifier = Modifier.size(16.dp)) }, label = { Text("Float") })
                 FilterChip(selected = voiceEnabled, onClick = { voiceEnabled = !voiceEnabled; if (!voiceEnabled) voice.stopSpeaking() }, leadingIcon = { Icon(if (voiceEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff, contentDescription = null, modifier = Modifier.size(16.dp)) }, label = { Text(if (voiceEnabled) "TTS" else "Mute") })
                 FilledTonalIconButton(colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = GlassFill, contentColor = accentColor), modifier = Modifier.border(1.dp, dynBorder, CircleShape), onClick = { showThemeDialog = true }) { Icon(Icons.Rounded.Palette, contentDescription = "Theme") }
                 FilledTonalIconButton(colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = GlassFill, contentColor = accentColor), modifier = Modifier.border(1.dp, dynBorder, CircleShape), onClick = { showPalette = true }) { Icon(Icons.Rounded.Search, contentDescription = "Palette") }

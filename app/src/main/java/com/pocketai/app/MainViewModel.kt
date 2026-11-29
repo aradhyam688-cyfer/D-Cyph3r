@@ -125,6 +125,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val offlineOnly = _offlineOnly.asStateFlow()
     private val _devMode = MutableStateFlow(prefs.getBoolean("devMode", false))
     val devMode = _devMode.asStateFlow()
+    private val _floatingMode = MutableStateFlow(false)
+    val floatingMode = _floatingMode.asStateFlow()
     private val _stepDebugger = MutableStateFlow(false)
     val stepDebugger = _stepDebugger.asStateFlow()
     private val _debugWaiting = MutableStateFlow(false)
@@ -201,6 +203,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             cachedFacts = memoryDao.getAll().map { it.fact }
             _memoryCount.value = cachedFacts.size
             refreshAnalyticsAndKb()
+            PocketAccessibilityService.onFloatingQuery = { q, cb -> handleFloatingScreenQuery(q, cb) }
             if (_autoLoadLast.value) {
                 delay(1500L)
                 _recentModels.value.firstOrNull()?.let { loadModel(it.uri, it.name) }
@@ -541,6 +544,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         prefs.edit().putBoolean("offlineOnly", next).apply()
         _offlineOnly.value = next
         if (next && _liveWeb.value) _liveWeb.value = false
+    }
+
+    fun toggleFloatingMode() {
+        val svc = PocketAccessibilityService.instance
+        if (svc == null) { appendMessage("Tool", "Enable D-Cyph3r in Accessibility settings first."); return }
+        val next = !_floatingMode.value
+        _floatingMode.value = next
+        svc.setFloatingOverlayEnabled(next)
+        appendMessage("Tool", if (next) "Floating mode ON — switch to any PDF and tap D-Cyph3r pill!" else "Floating mode OFF")
+    }
+
+    private fun handleFloatingScreenQuery(query: String, onAnswer: (String) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val svc = PocketAccessibilityService.instance ?: run { onAnswer("Accessibility off"); return@launch }
+            var txt = svc.captureScreenOcr().ifBlank { svc.readFullScreenText(2200) }
+            val qNum = Regex("""(?i)\b(?:q|question|no\.?)\s*(\d+)\b""").find(query)?.groupValues?.get(1)
+            if (qNum != null && !Regex("""(?i)\b$qNum\b""").containsMatchIn(txt)) {
+                for (dir in listOf("down", "down", "up", "up")) {
+                    svc.scroll(dir); delay(650L)
+                    val t = svc.captureScreenOcr().ifBlank { svc.readFullScreenText(2200) }
+                    if (Regex("""(?i)\b$qNum\b""").containsMatchIn(t)) { txt = t; break }
+                }
+            }
+            if (txt.length < 25) { onAnswer("Could not read text from this PDF/screen."); return@launch }
+            val prompt = "Answer '$query' concisely using this PDF/screen text:\n${txt.take(1200)}"
+            if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) {
+                val cfg = _cloudConfig.value
+                onAnswer(runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, prompt) }.getOrDefault("Cloud error"))
+            } else if (isLoaded) {
+                val buf = StringBuilder()
+                val j = launch { _llmFlow.collect { ev -> if (ev is LlamaHelper.LLMEvent.Ongoing) buf.append(ev.word) } }
+                runCatching {
+                    llamaHelper.stopPrediction(); delay(100L)
+                    llamaHelper.predict("<|im_start|>user\n$prompt<|im_end|>\n<|im_start|>assistant\n")
+                    var w = 0L; while (w < 25000L) { delay(150L); w += 150L; if (!_isGenerating.value && buf.isNotEmpty()) break }
+                }
+                j.cancel()
+                onAnswer(buf.toString().trim().ifBlank { "No answer generated — try Cloud AI or larger n_ctx." })
+            } else {
+                onAnswer(txt.take(600))
+            }
+        }
     }
 
     fun toggleDevMode() {
