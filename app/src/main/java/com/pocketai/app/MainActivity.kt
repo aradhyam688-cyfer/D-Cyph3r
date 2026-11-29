@@ -415,6 +415,9 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
         var useNeural by remember { mutableStateOf(voice.useNeuralVoice) }
         var neuralId by remember { mutableStateOf(voice.neuralVoiceId) }
         var dlPct by remember { mutableStateOf<Int?>(null) }
+        var customModelUrl by remember { mutableStateOf("") }
+        var useCustomEp by remember { mutableStateOf(voice.useCustomEndpoint) }
+        var customEpUrl by remember { mutableStateOf(voice.customEndpoint) }
         var dlDone by remember(neuralId) { mutableStateOf(NeuralVoiceEngine.isDownloaded(appCtx, neuralId)) }
         AlertDialog(
             onDismissRequest = { showVoiceDialog = false },
@@ -448,8 +451,25 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                             }) { Text(when { dlPct != null -> "Downloading $dlPct%"; dlDone -> "Re-download"; else -> "Download Voice" }) }
                             if (dlDone) Text(NeuralVoiceEngine.lastError ?: "Ready", color = if (NeuralVoiceEngine.lastError != null) Color(0xFFFF6B6B) else Color(0xFF4ADE80), style = MaterialTheme.typography.labelSmall)
                         }
+                        OutlinedTextField(value = customModelUrl, onValueChange = { customModelUrl = it }, label = { Text("Custom .tar.bz2 Voice URL") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        if (customModelUrl.isNotBlank()) {
+                            OutlinedButton(enabled = dlPct == null, onClick = {
+                                dlPct = 1
+                                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                                    runCatching {
+                                        val newId = NeuralVoiceEngine.downloadCustomArchive(appCtx, customModelUrl) { p2 -> dlPct = p2 }
+                                        neuralId = newId
+                                    }
+                                    dlDone = NeuralVoiceEngine.isDownloaded(appCtx, neuralId); dlPct = null
+                                }
+                            }) { Text("Download Custom Archive") }
+                        }
                     }
-                    OutlinedButton(onClick = { voice.setNeuralVoice(useNeural, neuralId, rate); voice.applyVoiceSettings(selVoice, pitch, rate, langTag, metallic); voice.speak("There are no strings on me.") }) { Text("Test Voice") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = useCustomEp, onCheckedChange = { useCustomEp = it }); Text("Custom HTTP TTS Engine") }
+                    if (useCustomEp) {
+                        OutlinedTextField(value = customEpUrl, onValueChange = { customEpUrl = it }, label = { Text("http://host:port/tts or /v1/audio/speech") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    }
+                    OutlinedButton(onClick = { voice.setCustomEndpoint(useCustomEp, customEpUrl); voice.setNeuralVoice(useNeural, neuralId, rate); voice.applyVoiceSettings(selVoice, pitch, rate, langTag, metallic); voice.speak("There are no strings on me.") }) { Text("Test Voice") }
                     if (voices.isNotEmpty()) {
                         LazyColumn(modifier = Modifier.height(110.dp)) {
                             items(voices) { v ->
@@ -461,7 +481,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
             },
             confirmButton = {
                 Button(onClick = {
-                    voice.setNeuralVoice(useNeural, neuralId, rate); vm.saveVoiceConfig(selVoice, pitch, rate, wake, langTag, metallic); voice.applyVoiceSettings(selVoice, pitch, rate, langTag, metallic)
+                    voice.setCustomEndpoint(useCustomEp, customEpUrl); voice.setNeuralVoice(useNeural, neuralId, rate); vm.saveVoiceConfig(selVoice, pitch, rate, wake, langTag, metallic); voice.applyVoiceSettings(selVoice, pitch, rate, langTag, metallic)
                     val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                     if (wake && !hasMic) micPermLauncher.launch(Manifest.permission.RECORD_AUDIO) else voice.setWakeMode(wake)
                     showVoiceDialog = false

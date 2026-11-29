@@ -36,6 +36,13 @@ class VoiceController(
     var useNeuralVoice = prefs.getBoolean("use_neural", false)
     var neuralVoiceId = prefs.getString("neural_id", "vits-piper-en_GB-alan-medium") ?: "vits-piper-en_GB-alan-medium"
     var neuralSpeed = prefs.getFloat("neural_speed", 1.0f)
+    var useCustomEndpoint = prefs.getBoolean("use_custom_ep", false)
+    var customEndpoint = prefs.getString("custom_ep", "") ?: ""
+
+    fun setCustomEndpoint(enabled: Boolean, url: String) {
+        useCustomEndpoint = enabled; customEndpoint = url.trim()
+        prefs.edit().putBoolean("use_custom_ep", enabled).putString("custom_ep", customEndpoint).apply()
+    }
 
     fun setNeuralVoice(enabled: Boolean, voiceId: String, speed: Float = 1.0f) {
         useNeuralVoice = enabled; neuralVoiceId = voiceId; neuralSpeed = speed
@@ -153,6 +160,13 @@ class VoiceController(
         val clean = rawText.replace(Regex("""\[TOOL:[^\]]+\]"""), "").replace("—", ", ").replace("...", ", ").trim()
         if (clean.isEmpty()) return
         stopSpeaking()
+        if (useCustomEndpoint && customEndpoint.isNotBlank()) {
+            thread {
+                val ok = NeuralVoiceEngine.speakHttpEndpoint(context, customEndpoint, clean)
+                if (!ok && ttsReady) mainHandler.post { tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "ultron_utt") }
+            }
+            return
+        }
         if (useNeuralVoice && NeuralVoiceEngine.isDownloaded(context, neuralVoiceId)) {
             thread {
                 val ok = runCatching { NeuralVoiceEngine.speak(context, neuralVoiceId, clean, neuralSpeed, metallicMode) }.getOrDefault(false)

@@ -138,4 +138,58 @@ object NeuralVoiceEngine {
             false
         }
     }
+
+    fun downloadCustomArchive(ctx: Context, rawUrl: String, onProgress: (Int) -> Unit): String {
+        val id = "custom_" + rawUrl.substringAfterLast('/').substringBefore(".tar").replace(Regex("[^a-zA-Z0-9_-]"), "_").take(32)
+        val root = File(ctx.filesDir, "neural_voices").apply { mkdirs() }
+        val tmp = File(root, "$id.tar.bz2")
+        val conn = (URL(rawUrl.trim()).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = true; connectTimeout = 15000; readTimeout = 60000
+        }
+        val total = conn.contentLengthLong.coerceAtLeast(1L)
+        conn.inputStream.use { inp ->
+            FileOutputStream(tmp).use { out ->
+                val buf = ByteArray(16384); var sum = 0L; var n: Int
+                while (inp.read(buf).also { n = it } != -1) {
+                    out.write(buf, 0, n); sum += n; onProgress(((sum * 90) / total).toInt().coerceIn(1, 90))
+                }
+            }
+        }
+        var extractedRoot = id
+        TarArchiveInputStream(BZip2CompressorInputStream(BufferedInputStream(tmp.inputStream()))).use { tis ->
+            var e = tis.nextEntry
+            while (e != null) {
+                if (e.name.contains('/')) extractedRoot = e.name.substringBefore('/')
+                val outFile = File(root, e.name)
+                if (e.isDirectory) outFile.mkdirs() else { outFile.parentFile?.mkdirs(); FileOutputStream(outFile).use { tis.copyTo(it) } }
+                e = tis.nextEntry
+            }
+        }
+        tmp.delete(); onProgress(100)
+        return extractedRoot
+    }
+
+    fun speakHttpEndpoint(ctx: Context, endpointUrl: String, text: String): Boolean {
+        return try {
+            val conn = (URL(endpointUrl.trim()).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"; doOutput = true; connectTimeout = 8000; readTimeout = 30000
+                setRequestProperty("Content-Type", "application/json")
+            }
+            val safe = text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ")
+            val body = "{\"text\":\"$safe\",\"input\":\"$safe\",\"model\":\"tts-1\",\"voice\":\"ultron\"}"
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            if (conn.responseCode !in 200..299) { lastError = "HTTP ${conn.responseCode}"; return false }
+            val out = File(ctx.cacheDir, "custom_tts_audio.bin")
+            conn.inputStream.use { inp -> FileOutputStream(out).use { inp.copyTo(it) } }
+            stop()
+            val mp = android.media.MediaPlayer().apply {
+                setDataSource(out.absolutePath); prepare(); start()
+                setOnCompletionListener { it.release() }
+            }
+            lastError = null; true
+        } catch (t: Throwable) {
+            lastError = "${t.javaClass.simpleName}: ${t.message}"; false
+        }
+    }
+
 }
