@@ -26,7 +26,7 @@ jobs:
       - name: Download Sherpa-ONNX AAR
         run: |
           mkdir -p app/libs
-          curl -L --fail -o app/libs/sherpa-onnx-2.0.3.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar
+          curl -L --fail -o app/libs/sherpa-onnx-1.12.20.aar https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.20/sherpa-onnx-1.12.20.aar
 
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon
