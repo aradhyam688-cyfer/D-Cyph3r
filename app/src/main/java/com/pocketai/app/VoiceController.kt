@@ -161,21 +161,25 @@ class VoiceController(
                 val sr = ByteBuffer.wrap(bytes, 24, 4).order(ByteOrder.LITTLE_ENDIAN).int.coerceIn(8000, 48000)
                 val n = (bytes.size - 44) / 2; val src = ShortArray(n)
                 ByteBuffer.wrap(bytes, 44, n * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(src)
-                val d1 = (sr * 0.0042f).toInt().coerceAtLeast(1); val d2 = (sr * 0.0071f).toInt().coerceAtLeast(2)
-                val buf = FloatArray(n); val out = ShortArray(n)
-                var lp = 0f; var prev = 0f
-                val alphaLp = (2.0 * Math.PI * 240.0 / sr).toFloat().coerceIn(0.01f, 0.4f)
+                val flBuf = FloatArray(n); val revBuf = FloatArray(n); val out = ShortArray(n)
+                val r1 = (sr * 0.018f).toInt().coerceAtLeast(1); val r2 = (sr * 0.031f).toInt().coerceAtLeast(2)
+                var lp = 0f; var hp = 0f; var prev = 0f
                 for (i in 0 until n) {
-                    var y = src[i] / 32768f
-                    if (i >= d1) y += buf[i - d1] * 0.32f
-                    if (i >= d2) y -= buf[i - d2] * 0.22f
-                    buf[i] = y.coerceIn(-1.2f, 1.2f)
-                    lp += alphaLp * (y - lp)
-                    val chest = y + lp * 0.35f
-                    val ring = sin(2.0 * Math.PI * 82.0 * i / sr).toFloat()
-                    val mod = chest * (0.89f + 0.11f * ring)
-                    val crisp = mod - 0.22f * prev; prev = mod
-                    val sat = tanh((crisp * 1.35f).toDouble()).toFloat()
+                    val orig = src[i] / 32768f
+                    val pIdx = (i * 0.82f)
+                    val p0 = pIdx.toInt().coerceIn(0, n - 1); val p1 = (p0 + 1).coerceAtMost(n - 1)
+                    val frac = pIdx - p0
+                    val pitched = ((src[p0] * (1f - frac) + src[p1] * frac) / 32768f)
+                    val layered = orig * 0.72f + pitched * 0.52f
+                    val lfo = 0.0030f + 0.0015f * sin(2.0 * Math.PI * 0.9 * i / sr).toFloat()
+                    val fd = (sr * lfo).toInt().coerceIn(1, n - 1)
+                    val fl = if (i >= fd) layered + flBuf[i - fd] * 0.42f else layered
+                    flBuf[i] = fl.coerceIn(-1.2f, 1.2f)
+                    val rv = fl + (if (i >= r1) revBuf[i - r1] * 0.22f else 0f) + (if (i >= r2) revBuf[i - r2] * 0.14f else 0f)
+                    revBuf[i] = rv.coerceIn(-1.2f, 1.2f)
+                    lp += 0.35f * (rv - lp); hp = lp - prev; prev = lp
+                    val eq = lp * 0.75f + hp * 0.40f
+                    val sat = tanh((eq * 1.45f).toDouble()).toFloat()
                     out[i] = (sat * 32767f).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
                 }
                 val track = AudioTrack.Builder()
