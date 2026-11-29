@@ -574,11 +574,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 onAnswer(runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, prompt) }.getOrDefault("Cloud error"))
             } else if (isLoaded) {
                 val buf = StringBuilder()
-                val j = launch { _llmFlow.collect { ev -> if (ev is LlamaHelper.LLMEvent.Ongoing) buf.append(ev.word) } }
+                val doneSig = kotlinx.coroutines.CompletableDeferred<Unit>()
+                val j = launch {
+                    _llmFlow.collect { ev ->
+                        when (ev) {
+                            is LlamaHelper.LLMEvent.Ongoing -> buf.append(ev.word)
+                            is LlamaHelper.LLMEvent.Done, is LlamaHelper.LLMEvent.Error -> doneSig.complete(Unit)
+                            else -> {}
+                        }
+                    }
+                }
                 runCatching {
-                    llamaHelper.stopPrediction(); delay(100L)
+                    llamaHelper.stopPrediction(); delay(120L)
                     llamaHelper.predict("<|im_start|>user\n$prompt<|im_end|>\n<|im_start|>assistant\n")
-                    var w = 0L; while (w < 25000L) { delay(150L); w += 150L; if (!_isGenerating.value && buf.isNotEmpty()) break }
+                    kotlinx.coroutines.withTimeoutOrNull(30000L) { doneSig.await() }
                 }
                 j.cancel()
                 onAnswer(buf.toString().trim().ifBlank { "No answer generated — try Cloud AI or larger n_ctx." })

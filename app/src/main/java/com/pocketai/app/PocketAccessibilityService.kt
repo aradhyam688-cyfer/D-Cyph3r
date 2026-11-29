@@ -82,13 +82,17 @@ class PocketAccessibilityService : AccessibilityService() {
         Handler(Looper.getMainLooper()).post {
             runCatching { floatOverlayView?.let { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(it) }; floatOverlayView = null }
             if (!enabled) return@post
+            val accent = getSharedPreferences("pocketai_prefs", Context.MODE_PRIVATE).getLong("themeAccent", 0xFFA6FF3BL).toInt()
+            fun glassBg(fill: Int, stroke: Int, r: Float) = android.graphics.drawable.GradientDrawable().apply {
+                setColor(fill); cornerRadius = r; setStroke(3, stroke)
+            }
             val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
             val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             val lp = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
-            ).apply { gravity = Gravity.TOP or Gravity.END; x = 18; y = 260 }
+            ).apply { gravity = Gravity.TOP or Gravity.END; x = 22; y = 260 }
 
             var showPanelRef: (() -> Unit)? = null
             fun showPill() {
@@ -96,10 +100,10 @@ class PocketAccessibilityService : AccessibilityService() {
                 lp.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 lp.width = WindowManager.LayoutParams.WRAP_CONTENT
                 val pill = TextView(this).apply {
-                    text = "D-Cyph3r"
-                    setTextColor(Color.WHITE); textSize = 12f
-                    setBackgroundColor(Color.parseColor("#DD14141A"))
-                    setPadding(26, 16, 26, 16)
+                    text = "✦ D-Cyph3r"
+                    setTextColor(accent); textSize = 13f
+                    background = glassBg(Color.parseColor("#E6101016"), accent, 48f)
+                    setPadding(34, 18, 34, 18)
                     setOnClickListener { showPanelRef?.invoke() }
                 }
                 wrap.addView(pill)
@@ -109,27 +113,41 @@ class PocketAccessibilityService : AccessibilityService() {
             fun showPanel() {
                 wrap.removeAllViews()
                 lp.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                lp.width = (resources.displayMetrics.widthPixels * 0.88f).toInt()
+                lp.width = (resources.displayMetrics.widthPixels * 0.90f).toInt()
                 val panel = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    setBackgroundColor(Color.parseColor("#EE121218"))
-                    setPadding(24, 20, 24, 20)
+                    background = glassBg(Color.parseColor("#F20E0E14"), accent, 36f)
+                    setPadding(28, 24, 28, 24)
                 }
                 val input = android.widget.EditText(this).apply {
-                    hint = "Ask about this PDF (e.g. solve Q12)"
-                    setTextColor(Color.WHITE); setHintTextColor(Color.GRAY); textSize = 14f
+                    hint = "Ask anything about this PDF / screen..."
+                    setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#8890A0")); textSize = 14f
+                    background = glassBg(Color.parseColor("#1AFFFFFF"), Color.parseColor("#33FFFFFF"), 24f)
+                    setPadding(24, 18, 24, 18)
                 }
                 val ansView = TextView(this).apply {
-                    setTextColor(Color.parseColor("#E8E8F0")); textSize = 13f
-                    movementMethod = android.text.method.ScrollingMovementMethod()
-                    maxLines = 10
+                    setTextColor(Color.parseColor("#F0F0F5")); textSize = 13.5f
+                    setPadding(8, 12, 8, 4)
                 }
-                val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                val scroll = android.widget.ScrollView(this).apply {
+                    addView(ansView)
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * 0.28f).toInt())
+                }
+                val btnRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(0, 14, 0, 8)
+                }
+                fun styleBtn(b: Button, fill: Int, txt: Int) {
+                    b.background = glassBg(fill, Color.parseColor("#33FFFFFF"), 32f)
+                    b.setTextColor(txt); b.isAllCaps = false; b.textSize = 13f
+                    b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(6, 0, 6, 0) }
+                }
                 val askBtn = Button(this).apply {
                     text = "Solve"
+                    styleBtn(this, accent, Color.parseColor("#0A0A0E"))
                     setOnClickListener {
                         val q = input.text.toString().trim().ifBlank { "summarise this screen" }
-                        ansView.text = "Reading PDF & thinking..."
+                        ansView.text = "Reading & thinking..."
                         val cb = onFloatingQuery
                         if (cb == null) ansView.text = "Open D-Cyph3r once to activate."
                         else cb.invoke(q) { res -> Handler(Looper.getMainLooper()).post { ansView.text = res } }
@@ -137,24 +155,30 @@ class PocketAccessibilityService : AccessibilityService() {
                 }
                 val copyBtn = Button(this).apply {
                     text = "Copy"
+                    styleBtn(this, Color.parseColor("#22FFFFFF"), Color.WHITE)
                     setOnClickListener {
                         (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                             .setPrimaryClip(android.content.ClipData.newPlainText("D-Cyph3r", ansView.text.toString()))
+                        android.widget.Toast.makeText(this@PocketAccessibilityService, "Copied!", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
-                val minBtn = Button(this).apply { text = "Minimize"; setOnClickListener { showPill() } }
+                val minBtn = Button(this).apply {
+                    text = "Hide"
+                    styleBtn(this, Color.parseColor("#18FFFFFF"), Color.parseColor("#B5B5C2"))
+                    setOnClickListener { showPill() }
+                }
                 btnRow.addView(askBtn); btnRow.addView(copyBtn); btnRow.addView(minBtn)
-                panel.addView(input); panel.addView(btnRow); panel.addView(ansView)
+                panel.addView(input); panel.addView(btnRow); panel.addView(scroll)
                 wrap.addView(panel)
                 runCatching { wm.updateViewLayout(wrap, lp) }
             }
             showPanelRef = { showPanel() }
 
             val pill = TextView(this).apply {
-                text = "D-Cyph3r"
-                setTextColor(Color.WHITE); textSize = 12f
-                setBackgroundColor(Color.parseColor("#DD14141A"))
-                setPadding(26, 16, 26, 16)
+                text = "✦ D-Cyph3r"
+                setTextColor(accent); textSize = 13f
+                background = glassBg(Color.parseColor("#E6101016"), accent, 48f)
+                setPadding(34, 18, 34, 18)
                 setOnClickListener { showPanel() }
             }
             wrap.addView(pill)
