@@ -14,6 +14,41 @@ enum class CloudProvider(val label: String, val defaultModel: String) {
 
 object CloudHelper {
 
+    fun fetchDeepResearchPages(query: String, maxPages: Int = 4): List<Pair<String, String>> {
+        val out = mutableListOf<Pair<String, String>>()
+        runCatching {
+            fun httpGet(u: String): String = (URL(u).openConnection() as HttpURLConnection).run {
+                requestMethod = "GET"; connectTimeout = 5000; readTimeout = 6000
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36")
+                inputStream.bufferedReader().use { it.readText() }
+            }
+            val urls = linkedSetOf<String>()
+            val bing = runCatching { httpGet("https://www.bing.com/search?q=" + Uri.encode(query)) }.getOrDefault("")
+            Regex("""<li class="b_algo".*?<h2><a[^>]+href="(https?://[^"]+)"""" , RegexOption.DOT_MATCHES_ALL)
+                .findAll(bing).map { it.groupValues[1] }
+                .filter { !it.contains("youtube.com") && !it.contains("tiktok.com") && !it.contains("instagram.com") }
+                .take(maxPages + 2).forEach { urls.add(it) }
+            if (urls.size < maxPages) {
+                val ddg = runCatching { httpGet("https://html.duckduckgo.com/html/?q=" + Uri.encode(query)) }.getOrDefault("")
+                Regex("""class="result__a"[^>]+href="(https?://[^"]+)"""").findAll(ddg)
+                    .map { it.groupValues[1] }
+                    .filter { !it.contains("youtube.com") && !it.contains("duckduckgo.com") }
+                    .take(maxPages).forEach { urls.add(it) }
+            }
+            for (u in urls.take(maxPages)) {
+                val html = runCatching { httpGet(u) }.getOrDefault("")
+                if (html.isBlank()) continue
+                val clean = html
+                    .replace(Regex("""<(script|style|nav|footer|header)[^>]*>.*?</\1>""", RegexOption.DOT_MATCHES_ALL), " ")
+                    .replace(Regex("<[^>]+>"), " ")
+                    .replace("&amp;", "&").replace("&nbsp;", " ").replace("&#0183;", "·").replace("&#39;", "'").replace("&quot;", "\"")
+                    .replace(Regex("""\s+"""), " ").trim()
+                if (clean.length > 120) out.add(u to clean.take(650))
+            }
+        }
+        return out
+    }
+
     fun fetchWebText(query: String): String {
         return try {
             val cleanQ = query.trim()

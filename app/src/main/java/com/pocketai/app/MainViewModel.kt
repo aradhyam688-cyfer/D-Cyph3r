@@ -635,6 +635,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val queries = planSearchQueries(topic, defaultQueries)
             appendMessage("Tool", "Searching web for:\n- ${queries.joinToString("\n- ")}")
             val gathered = linkedSetOf<String>()
+            val deepPages = CloudHelper.fetchDeepResearchPages(queries.first(), 4)
+            deepPages.forEach { (url, body) -> gathered.add("[$url] $body") }
             for (q in queries) {
                 checkThermalBatterySafe()?.let { w -> _isGenerating.value = false; appendMessage("Tool", w); return@launch }
                 val res = CloudHelper.fetchWebText(q)
@@ -645,10 +647,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }.forEach { gathered.add(it) }
                 delay(650L)
             }
-            val fullFacts = gathered.joinToString("\n").take(if (isDeep) 1800 else 1000)
+            val fullFacts = gathered.joinToString("\n").take(if (isDeep) 2600 else 1200)
             if (fullFacts.isBlank()) { _isGenerating.value = false; appendMessage("Assistant", "No web research results found for '$cleanTopic'."); return@launch }
             appendMessage("Tool", "Research (${gathered.size} findings):\n$fullFacts")
-            val modelSlice = if (_cloudConfig.value.apiKey.isNotBlank()) fullFacts else fullFacts.take(650)
+            val modelSlice = if (_cloudConfig.value.apiKey.isNotBlank()) fullFacts.take(2200) else fullFacts.take(800)
             val prompt = "Write a clear, numbered Step 1, Step 2, Step 3... guide for '$cleanTopic' using ONLY relevant facts below (ignore off-topic snippets):\n$modelSlice"
             if (_cloudConfig.value.apiKey.isNotBlank()) askCloudForHelp(prompt)
             else if (isLoaded) { _isNavigating.value = true; activeGoal = topic; runNextStep(extraNote = prompt) }
