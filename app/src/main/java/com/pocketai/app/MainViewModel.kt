@@ -932,7 +932,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-        if (steps.isEmpty()) {
+        if (steps.isEmpty() && !Regex("""(?i)^(?:/?summari[sz]e|/?research|how\s+to|what\s+is|explain)\b""").containsMatchIn(lowerAll)) {
             val words = lowerAll.split(Regex("""\s+""")).filter { it.isNotBlank() }
             val stop = setOf("the","a","an","to","in","on","at","for","of","and","then","with","from","by","me","my","is","it","last","latest","open","send","sent","link","pdf","document","whatsapp","youtube","search","call","message","summarise","please")
             val contentWords = words.filter { it !in stop }
