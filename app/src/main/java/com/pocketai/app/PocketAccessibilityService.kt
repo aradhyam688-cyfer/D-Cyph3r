@@ -90,6 +90,7 @@ class PocketAccessibilityService : AccessibilityService() {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
             ).apply { gravity = Gravity.TOP or Gravity.END; x = 18; y = 260 }
 
+            var showPanelRef: (() -> Unit)? = null
             fun showPill() {
                 wrap.removeAllViews()
                 lp.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -99,7 +100,7 @@ class PocketAccessibilityService : AccessibilityService() {
                     setTextColor(Color.WHITE); textSize = 12f
                     setBackgroundColor(Color.parseColor("#DD14141A"))
                     setPadding(26, 16, 26, 16)
-                    setOnClickListener { showPanel() }
+                    setOnClickListener { showPanelRef?.invoke() }
                 }
                 wrap.addView(pill)
                 runCatching { wm.updateViewLayout(wrap, lp) }
@@ -147,6 +148,7 @@ class PocketAccessibilityService : AccessibilityService() {
                 wrap.addView(panel)
                 runCatching { wm.updateViewLayout(wrap, lp) }
             }
+            showPanelRef = { showPanel() }
 
             val pill = TextView(this).apply {
                 text = "D-Cyph3r"
