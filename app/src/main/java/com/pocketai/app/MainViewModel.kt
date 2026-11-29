@@ -1478,8 +1478,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             TaskAction.SUMMARIZE_PDF -> {
                 if (step.target.isNotBlank()) delay(1600L)
                 val pkg = svc?.observeScreen()?.packageName.orEmpty()
-                val pdfText = if (svc == null || pkg == "com.pocketai.app") svc?.lastExternalScreenText.orEmpty() else svc.readMultiPagePdfText(2000)
-                val resolvedPdf = if (pdfText.length < 40 && svc != null) svc.captureScreenOcr() else pdfText
+                val ocrText = if (svc != null && pkg != "com.pocketai.app") svc.captureScreenOcr() else ""
+                val accText = if (svc == null || pkg == "com.pocketai.app") svc?.lastExternalScreenText.orEmpty() else svc.readMultiPagePdfText(1500)
+                val resolvedPdf = if (ocrText.length >= 60) ocrText else accText
                 if (resolvedPdf.length < 30) return false to "Could not read text from this PDF"
                 val prompt = "Summarize this PDF clearly in 4-6 concise bullet points in English:\n${resolvedPdf.take(1400)}"
                 if (_cloudConfig.value.apiKey.isNotBlank()) askCloudForHelp(prompt)
