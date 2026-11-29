@@ -638,14 +638,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             for (q in queries) {
                 checkThermalBatterySafe()?.let { w -> _isGenerating.value = false; appendMessage("Tool", w); return@launch }
                 val res = CloudHelper.fetchWebText(q)
-                res.lines().map { it.trim() }.filter { it.length > 15 }.forEach { gathered.add(it) }
+                val kws = cleanTopic.lowercase().split(Regex("""\s+""")).filter { it.length >= 3 }
+                res.lines().map { it.trim() }.filter { line ->
+                    val low = line.lowercase()
+                    line.length > 20 && kws.count { low.contains(it) } >= minOf(2, kws.size)
+                }.forEach { gathered.add(it) }
                 delay(650L)
             }
             val fullFacts = gathered.joinToString("\n").take(if (isDeep) 1800 else 1000)
             if (fullFacts.isBlank()) { _isGenerating.value = false; appendMessage("Assistant", "No web research results found for '$cleanTopic'."); return@launch }
             appendMessage("Tool", "Research (${gathered.size} findings):\n$fullFacts")
             val modelSlice = if (_cloudConfig.value.apiKey.isNotBlank()) fullFacts else fullFacts.take(650)
-            val prompt = "Give a thorough, structured breakdown of '$cleanTopic' using ONLY these research findings (no generic philosophy):\n$modelSlice"
+            val prompt = "Write a clear, numbered Step 1, Step 2, Step 3... guide for '$cleanTopic' using ONLY relevant facts below (ignore off-topic snippets):\n$modelSlice"
             if (_cloudConfig.value.apiKey.isNotBlank()) askCloudForHelp(prompt)
             else if (isLoaded) { _isNavigating.value = true; activeGoal = topic; runNextStep(extraNote = prompt) }
             else appendMessage("Assistant", fullFacts)
