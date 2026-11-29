@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.horizontalScroll
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -409,10 +411,11 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
         var wake by remember { mutableStateOf(voiceCfg.wakeMode) }
         var langTag by remember { mutableStateOf(voiceCfg.langTag) }
         var metallic by remember { mutableStateOf(voiceCfg.metallic) }
+        val appCtx = androidx.compose.ui.platform.LocalContext.current
         var useNeural by remember { mutableStateOf(voice.useNeuralVoice) }
         var neuralId by remember { mutableStateOf(voice.neuralVoiceId) }
         var dlPct by remember { mutableStateOf<Int?>(null) }
-        var dlDone by remember(neuralId) { mutableStateOf(NeuralVoiceEngine.isDownloaded(ctx, neuralId)) }
+        var dlDone by remember(neuralId) { mutableStateOf(NeuralVoiceEngine.isDownloaded(appCtx, neuralId)) }
         AlertDialog(
             onDismissRequest = { showVoiceDialog = false },
             title = { Text("Voice & Wake Word") },
@@ -439,8 +442,8 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                             OutlinedButton(enabled = dlPct == null, onClick = {
                                 dlPct = 1
                                 kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                                    runCatching { NeuralVoiceEngine.downloadVoice(ctx, neuralId) { p2 -> dlPct = p2 } }
-                                    dlDone = NeuralVoiceEngine.isDownloaded(ctx, neuralId); dlPct = null
+                                    runCatching { NeuralVoiceEngine.downloadVoice(appCtx, neuralId) { p2 -> dlPct = p2 } }
+                                    dlDone = NeuralVoiceEngine.isDownloaded(appCtx, neuralId); dlPct = null
                                 }
                             }) { Text(when { dlPct != null -> "Downloading $dlPct%"; dlDone -> "Re-download"; else -> "Download Voice" }) }
                             if (dlDone) Text("Ready", color = Color(0xFF4ADE80), style = MaterialTheme.typography.labelMedium)
