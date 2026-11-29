@@ -1471,15 +1471,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     delay(1500L)
                     if (svc.isShortsAd()) { appendMessage("Tool", "Skipped ad: ${svc.scroll("down")}"); continue }
                     var maxSeen = 0f; var elapsedMs = 0L; var sawBar = false
-                    while (_isNavigating.value && elapsedMs < 60000L) {
+                    while (_isNavigating.value && elapsedMs < 90000L) {
                         if (svc.isShortsAd()) break
                         val p = svc.getShortsBarProgress()
-                        if (p != null) {
-                            sawBar = true
-                            if (p >= 0.90f || (maxSeen >= 0.45f && p < maxSeen - 0.35f)) break
-                            if (p > maxSeen) maxSeen = p
-                        } else if ((!sawBar && elapsedMs >= 15000L) || (sawBar && maxSeen >= 0.60f && elapsedMs >= 18000L)) break
-                        delay(500L); elapsedMs += 500L
+                        if (p != null) { sawBar = true; if (p >= 0.95f || (maxSeen >= 0.78f && p <= 0.15f)) break; if (p > maxSeen) maxSeen = p }
+                        else if (!sawBar && elapsedMs >= 25000L) break
+                        delay(600L); elapsedMs += 600L
                     }
                     if (!_isNavigating.value) break
                     appendMessage("Tool", svc.scroll("down"))
