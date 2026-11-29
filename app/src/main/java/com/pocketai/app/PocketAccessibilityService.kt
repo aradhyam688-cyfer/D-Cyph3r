@@ -717,6 +717,17 @@ class PocketAccessibilityService : AccessibilityService() {
         return text
     }
 
+    fun tapTopEmailRow(): String? {
+        val obs = observeScreen(80)
+        val dm = resources.displayMetrics
+        val row = obs.elements.firstOrNull { el ->
+            !el.isEditable && el.bounds.top in 300..(dm.heightPixels / 2) &&
+                el.bounds.width() > dm.widthPixels * 0.45 && el.displayLabel.length > 15 &&
+                !el.displayLabel.lowercase().contains("search in mail")
+        } ?: return null
+        return tap(row.id)
+    }
+
     fun readMultiPagePdfText(maxChars: Int = 2000): String {
         val pages = mutableListOf<String>()
         pages.add(readFullScreenText(1000))

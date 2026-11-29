@@ -777,6 +777,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .replace(Regex("""(?i)\b(?:on|via)\s+(?:whatsapp|wa|phone|sim).*$"""), "").trim()
             if (person.isNotBlank()) return listOf(PlannedStep(TaskAction.CALL_CONTACT, target = person, extra = mode))
         }
+        val wantsMailSumm = Regex("""(?i)\b(?:summari[sz]e|summary|read)\b""").containsMatchIn(lowerAll) && Regex("""(?i)\b(?:e?mail|mails|inbox|gmail)\b""").containsMatchIn(lowerAll)
+        if (wantsMailSumm) {
+            val fromP = Regex("""(?i)\b(?:from|by)\s+([a-zA-Z0-9._@-]+)(?=\s*(?:,|$))""").find(input)?.groupValues?.get(1)?.trim().orEmpty()
+            val onScreen = Regex("""(?i)\b(?:this|on\s+screen|open)\b""").containsMatchIn(lowerAll) && !lowerAll.contains("latest")
+            return if (onScreen) listOf(PlannedStep(TaskAction.SUMMARIZE_EMAIL, target = ""))
+            else listOf(PlannedStep(TaskAction.OPEN_APP, target = "Gmail"), PlannedStep(TaskAction.SUMMARIZE_EMAIL, target = fromP))
+        }
         val wantsPdfSumm = Regex("""(?i)\b(?:summari[sz]e|summary)\b""").containsMatchIn(lowerAll) && Regex("""(?i)\b(?:pdf|document)\b""").containsMatchIn(lowerAll)
         if (wantsPdfSumm) {
             val rawP = Regex("""(?i)\b(?:with|from|by)\s+([a-zA-Z0-9._-]+?)(?=\s*(?:,|$|\bsent\b))""").find(input)?.groupValues?.get(1)
@@ -909,7 +916,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 |
                 |[Commands]
                 |• /help, /remember <fact>, /cloud <question>, /research <topic>
-                |• Email: "write an email to x@y.com about <topic>" / "think and email x@y.com about <topic>"
+                |• Email: "write an email to x@y.com about <topic>", "think and email...", "summarise my latest email", "summarise this email"
                 |• Notifications: "summarise notifications"
                 |• "call mamma" (asks WhatsApp or Phone)
                 |• "think and message bhaiya on <topic>"
@@ -1487,6 +1494,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 else if (isLoaded) { _isNavigating.value = true; activeGoal = "Summarize PDF"; runNextStep(extraNote = prompt) }
                 else appendMessage("Assistant", resolvedPdf.lines().take(8).joinToString("\n"))
                 true to "Summarized PDF"
+            }
+            TaskAction.SUMMARIZE_EMAIL -> {
+                if (step.target.isNotBlank()) {
+                    delay(800L)
+                    svc!!.openOrClearSearchAndType(step.target)
+                    delay(1400L)
+                }
+                val pkg = svc?.observeScreen()?.packageName.orEmpty()
+                if (svc != null && pkg.contains("gm")) {
+                    svc.tapTopEmailRow()?.let { appendMessage("Tool", it); delay(1200L) }
+                }
+                val body = if (svc == null || pkg == "com.pocketai.app") svc?.lastExternalScreenText.orEmpty()
+                    else svc.readFullScreenText(2200).ifBlank { svc.captureScreenOcr() }
+                if (body.length < 40) return false to "Could not read email text on screen"
+                val prompt = "Summarize this email concisely (Sender, Subject, Key Points, Action Needed) in English:\n${body.take(1400)}"
+                if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
+                else if (isLoaded) { _isNavigating.value = true; activeGoal = "Summarize email"; runNextStep(extraNote = prompt) }
+                else appendMessage("Assistant", body.lines().take(8).joinToString("\n"))
+                true to "Summarized email"
             }
             TaskAction.ZOOM -> { val r = svc?.pinchZoom(step.target == "in") ?: "Access off"; appendMessage("Tool", r); true to r }
             TaskAction.SCROLL -> { val r = svc?.scroll(step.target) ?: "Access off"; appendMessage("Tool", r); true to r }
