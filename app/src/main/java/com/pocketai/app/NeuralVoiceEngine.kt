@@ -102,20 +102,19 @@ object NeuralVoiceEngine {
             if (!ultronDsp) {
                 for (i in raw.indices) pcm[i] = (raw[i].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
             } else {
-                val win = (sr * 0.025).toInt().coerceAtLeast(128)
-                val d1 = (sr * 0.016).toInt(); val d2 = (sr * 0.029).toInt()
+                val c1 = (sr * 0.006).toInt().coerceAtLeast(1)
+                val c2 = (sr * 0.0095).toInt().coerceAtLeast(1)
+                val d1 = (sr * 0.018).toInt(); val d2 = (sr * 0.032).toInt()
+                var prev = 0f
                 for (i in raw.indices) {
                     val dry = raw[i]
-                    val ph1 = (i % win).toFloat() / win
-                    val ph2 = ((i + win / 2) % win).toFloat() / win
-                    val w1 = 1f - abs(2f * ph1 - 1f); val w2 = 1f - abs(2f * ph2 - 1f)
-                    val s1 = raw[(i - (ph1 * win * 0.18f).toInt()).coerceIn(0, raw.lastIndex)]
-                    val s2 = raw[(i - (ph2 * win * 0.18f).toInt()).coerceIn(0, raw.lastIndex)]
-                    val low = s1 * w1 + s2 * w2
-                    val mod = ((sr * 0.0035) * (1.0 + sin(2.0 * Math.PI * 1.1 * i / sr))).toInt()
-                    val flg = raw[(i - mod).coerceIn(0, raw.lastIndex)]
-                    val rev = (if (i > d1) raw[i - d1] * 0.25f else 0f) + (if (i > d2) raw[i - d2] * 0.15f else 0f)
-                    val mix = tanh(((dry * 0.55f + low * 0.50f + flg * 0.25f + rev) * 1.45).toDouble()).toFloat()
+                    val hp = dry - 0.35f * prev; prev = dry
+                    val ring = hp * (0.82f + 0.18f * sin(2.0 * Math.PI * 38.0 * i / sr).toFloat())
+                    val comb = (if (i > c1) raw[i - c1] * 0.42f else 0f) + (if (i > c2) raw[i - c2] * 0.32f else 0f)
+                    val mod = ((sr * 0.0028) * (1.0 + sin(2.0 * Math.PI * 0.75 * i / sr))).toInt() + (sr * 0.0012).toInt()
+                    val flg = raw[(i - mod).coerceIn(0, raw.lastIndex)] * 0.45f
+                    val rev = (if (i > d1) raw[i - d1] * 0.24f else 0f) + (if (i > d2) raw[i - d2] * 0.16f else 0f)
+                    val mix = tanh(((ring * 0.65f + comb + flg + rev) * 2.1).toDouble()).toFloat()
                     pcm[i] = (mix.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
                 }
             }

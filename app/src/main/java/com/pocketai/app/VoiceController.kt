@@ -163,14 +163,24 @@ class VoiceController(
         if (useCustomEndpoint && customEndpoint.isNotBlank()) {
             thread {
                 val ok = NeuralVoiceEngine.speakHttpEndpoint(context, customEndpoint, clean)
-                if (!ok && ttsReady) mainHandler.post { tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "ultron_utt") }
+                if (!ok) {
+                    mainHandler.post {
+                        NeuralVoiceEngine.lastError?.let { onError("Neural TTS error: $it") }
+                        if (ttsReady) tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "ultron_utt")
+                    }
+                }
             }
             return
         }
         if (useNeuralVoice && NeuralVoiceEngine.isDownloaded(context, neuralVoiceId)) {
             thread {
                 val ok = runCatching { NeuralVoiceEngine.speak(context, neuralVoiceId, clean, neuralSpeed, metallicMode) }.getOrDefault(false)
-                if (!ok && ttsReady) mainHandler.post { tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "ultron_utt") }
+                if (!ok) {
+                    mainHandler.post {
+                        NeuralVoiceEngine.lastError?.let { onError("Neural TTS error: $it") }
+                        if (ttsReady) tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "ultron_utt")
+                    }
+                }
             }
             return
         }
