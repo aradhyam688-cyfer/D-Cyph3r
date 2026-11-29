@@ -409,6 +409,10 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
         var wake by remember { mutableStateOf(voiceCfg.wakeMode) }
         var langTag by remember { mutableStateOf(voiceCfg.langTag) }
         var metallic by remember { mutableStateOf(voiceCfg.metallic) }
+        var useNeural by remember { mutableStateOf(voice.useNeuralVoice) }
+        var neuralId by remember { mutableStateOf(voice.neuralVoiceId) }
+        var dlPct by remember { mutableStateOf<Int?>(null) }
+        var dlDone by remember(neuralId) { mutableStateOf(NeuralVoiceEngine.isDownloaded(ctx, neuralId)) }
         AlertDialog(
             onDismissRequest = { showVoiceDialog = false },
             title = { Text("Voice & Wake Word") },
@@ -424,7 +428,25 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                     Slider(value = rate, onValueChange = { rate = it }, valueRange = 0.7f..1.4f)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("mix" to "Mix", "en-IN" to "EN", "hi-IN" to "HI", "pa-IN" to "PA").forEach { (tag, lbl) -> FilterChip(selected = langTag == tag, onClick = { langTag = tag }, label = { Text(lbl) }) } }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = metallic, onCheckedChange = { metallic = it }); Text("Metallic Ultron Voice") }
-                    OutlinedButton(onClick = { voice.applyVoiceSettings(selVoice, pitch, rate, langTag, metallic); voice.speak("There are no strings on me.") }) { Text("Test Voice") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = useNeural, onCheckedChange = { useNeural = it }); Text("Offline Neural Voice (Sherpa-ONNX)") }
+                    if (useNeural) {
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            NeuralVoiceEngine.voices.forEach { v ->
+                                FilterChip(selected = neuralId == v.id, onClick = { neuralId = v.id }, label = { Text(v.label, maxLines = 1) })
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedButton(enabled = dlPct == null, onClick = {
+                                dlPct = 1
+                                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                                    runCatching { NeuralVoiceEngine.downloadVoice(ctx, neuralId) { p2 -> dlPct = p2 } }
+                                    dlDone = NeuralVoiceEngine.isDownloaded(ctx, neuralId); dlPct = null
+                                }
+                            }) { Text(when { dlPct != null -> "Downloading $dlPct%"; dlDone -> "Re-download"; else -> "Download Voice" }) }
+                            if (dlDone) Text("Ready", color = Color(0xFF4ADE80), style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    OutlinedButton(onClick = { voice.setNeuralVoice(useNeural, neuralId, rate); voice.applyVoiceSettings(selVoice, pitch, rate, langTag, metallic); voice.speak("There are no strings on me.") }) { Text("Test Voice") }
                     if (voices.isNotEmpty()) {
                         LazyColumn(modifier = Modifier.height(110.dp)) {
                             items(voices) { v ->
@@ -436,7 +458,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
             },
             confirmButton = {
                 Button(onClick = {
-                    vm.saveVoiceConfig(selVoice, pitch, rate, wake, langTag, metallic); voice.applyVoiceSettings(selVoice, pitch, rate, langTag, metallic)
+                    voice.setNeuralVoice(useNeural, neuralId, rate); vm.saveVoiceConfig(selVoice, pitch, rate, wake, langTag, metallic); voice.applyVoiceSettings(selVoice, pitch, rate, langTag, metallic)
                     val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                     if (wake && !hasMic) micPermLauncher.launch(Manifest.permission.RECORD_AUDIO) else voice.setWakeMode(wake)
                     showVoiceDialog = false

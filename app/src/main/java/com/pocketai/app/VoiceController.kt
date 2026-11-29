@@ -33,6 +33,14 @@ class VoiceController(
     private var ttsReady = false
     private var wakeMode = false
     private var sttLangTag = prefs.getString("lang", "mix") ?: "mix"
+    var useNeuralVoice = prefs.getBoolean("use_neural", false)
+    var neuralVoiceId = prefs.getString("neural_id", "vits-piper-en_GB-alan-medium") ?: "vits-piper-en_GB-alan-medium"
+    var neuralSpeed = prefs.getFloat("neural_speed", 1.0f)
+
+    fun setNeuralVoice(enabled: Boolean, voiceId: String, speed: Float = 1.0f) {
+        useNeuralVoice = enabled; neuralVoiceId = voiceId; neuralSpeed = speed
+        prefs.edit().putBoolean("use_neural", enabled).putString("neural_id", voiceId).putFloat("neural_speed", speed).apply()
+    }
     private var metallicMode = prefs.getBoolean("metallic", true)
     private var savedVoiceName = prefs.getString("voiceName", "") ?: ""
     private var savedPitch = prefs.getFloat("pitch", 0.76f)
@@ -142,10 +150,17 @@ class VoiceController(
     fun stopListening() { mainHandler.post { runCatching { recognizer?.stopListening() }; onListeningChanged(false) } }
 
     fun speak(rawText: String) {
-        if (!ttsReady) return
         val clean = rawText.replace(Regex("""\[TOOL:[^\]]+\]"""), "").replace("—", ", ").replace("...", ", ").trim()
         if (clean.isEmpty()) return
         stopSpeaking()
+        if (useNeuralVoice && NeuralVoiceEngine.isDownloaded(context, neuralVoiceId)) {
+            thread {
+                val ok = runCatching { NeuralVoiceEngine.speak(context, neuralVoiceId, clean, neuralSpeed, metallicMode) }.getOrDefault(false)
+                if (!ok && ttsReady) mainHandler.post { tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "ultron_utt") }
+            }
+            return
+        }
+        if (!ttsReady) return
         if (metallicMode) {
             val wavFile = File(context.cacheDir, "ultron_tts.wav")
             tts?.synthesizeToFile(clean, null, wavFile, "ultron_wav")
@@ -191,6 +206,6 @@ class VoiceController(
         }
     }
 
-    fun stopSpeaking() { tts?.stop(); runCatching { activeTrack?.stop(); activeTrack?.release(); activeTrack = null } }
+    fun stopSpeaking() { NeuralVoiceEngine.stop(); tts?.stop(); runCatching { activeTrack?.stop(); activeTrack?.release(); activeTrack = null } }
     fun release() { wakeMode = false; runCatching { recognizer?.destroy() }; stopSpeaking(); tts?.shutdown() }
 }
