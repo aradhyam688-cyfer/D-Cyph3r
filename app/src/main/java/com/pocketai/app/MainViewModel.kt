@@ -1521,7 +1521,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val a = svc ?: return false to "Accessibility off"
                 if (!a.isInsideChat()) { delay(700L); if (!a.isInsideChat()) return false to "Not inside a chat" }
                 var links: List<UiElement> = emptyList()
-                val maxTries = if (step.extra.contains("today") || step.extra.contains("yesterday")) 8 else 4
+                val dFilter = step.extra.split("|").any { it.lowercase() in setOf("today","yesterday","monday","tuesday","wednesday","thursday","friday","saturday","sunday") }
+                val maxTries = if (dFilter) 18 else 6
                 for (attempt in 0 until maxTries) {
                     if (!_isNavigating.value) return false to "Cancelled"
                     val dSet = setOf("today","yesterday","monday","tuesday","wednesday","thursday","friday","saturday","sunday"); val parts = step.extra.split("|").filter { it.isNotBlank() }; val df = parts.firstOrNull { it.lowercase() in dSet }.orEmpty(); val kf = parts.firstOrNull { it.lowercase() !in dSet }.orEmpty(); links = a.findLinksInChat(df, kf); if (links.isNotEmpty()) break
@@ -1532,8 +1533,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     a.searchInChat(kf2); delay(1200L)
                     links = a.findLinksInChat("", kf2)
                 }
-                val kfOut = step.extra.split("|").firstOrNull { it.isNotBlank() && it.lowercase() !in setOf("today","yesterday","monday","tuesday","wednesday","thursday","friday","saturday","sunday") }.orEmpty()
-                if (links.isEmpty() && kfOut.isNotBlank()) { a.searchInChat(kfOut); delay(1200L); links = a.findLinksInChat("", kfOut) }
                 if (links.isEmpty()) return false to "No link found in this chat"
                 val latest = links.first()
                 val res = a.tap(latest.id)
