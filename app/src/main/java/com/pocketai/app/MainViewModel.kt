@@ -1435,7 +1435,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             TaskAction.SEARCH -> {
                 for (attempt in 0 until 4) {
-                    if (!_isNavigating.value || !isLoaded || isModelLoading) { _isGenerating.value = false; return } false to "Cancelled"
+                    if (!_isNavigating.value) return false to "Cancelled"
                     svc!!.openOrClearSearchAndType(step.target)?.let { r ->
                         lastSearchQuery = step.target; appendMessage("Tool", r); delay(1800L); return true to r
                     }
@@ -1473,7 +1473,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 var links: List<UiElement> = emptyList()
                 val maxTries = if (step.extra.contains("today") || step.extra.contains("yesterday")) 8 else 4
                 for (attempt in 0 until maxTries) {
-                    if (!_isNavigating.value || !isLoaded || isModelLoading) { _isGenerating.value = false; return } false to "Cancelled"
+                    if (!_isNavigating.value) return false to "Cancelled"
                     val parts = step.extra.split("|"); val df = parts.firstOrNull { it == "today" || it == "yesterday" }.orEmpty(); val kf = parts.firstOrNull { it != "today" && it != "yesterday" }.orEmpty(); links = a.findLinksInChat(df, kf); if (links.isNotEmpty()) break
                     a.scroll("up"); delay(800L)
                 }
@@ -1486,7 +1486,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             TaskAction.FIND_OPEN_PDF -> {
                 if (!svc!!.isInsideChat()) { delay(700L); if (!svc.isInsideChat()) return false to "Not inside a chat" }
                 var pdfs: List<UiElement> = emptyList()
-                for (attempt in 0 until 5) { if (!_isNavigating.value || !isLoaded || isModelLoading) { _isGenerating.value = false; return } false to "Cancelled"; pdfs = svc.findPdfDocuments(); if (pdfs.isNotEmpty()) break; svc.scroll("up"); delay(800L) }
+                for (attempt in 0 until 5) { if (!_isNavigating.value) return false to "Cancelled"; pdfs = svc.findPdfDocuments(); if (pdfs.isNotEmpty()) break; svc.scroll("up"); delay(800L) }
                 if (pdfs.isEmpty()) return false to "No PDF found in this chat"
                 val latest = pdfs.first(); val tapRes = svc.tap(latest.id); appendMessage("Tool", "Opening latest PDF: ${latest.displayLabel.take(45)}"); delay(1200L)
                 val st = svc.checkFileStatusMessage()
@@ -1639,7 +1639,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             delay(800L)
         }
         for (attempt in 0 until 4) {
-            if (!_isNavigating.value || !isLoaded || isModelLoading) { _isGenerating.value = false; return } false
+            if (!_isNavigating.value) return false
             svc.getCompressedScreen()
             if (attempt == 0) {
                 val visible = svc.findMatchingElements(query, skipEditable = true)
