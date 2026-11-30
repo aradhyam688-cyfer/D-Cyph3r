@@ -588,7 +588,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (txt.length < 25) { onAnswer("Could not read text from this PDF/screen."); return@launch }
             val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
-            val prompt = "Answer '$query' concisely using this PDF/screen text:\n${txt.take(if (useCloud) 1200 else 650)}"
+            val cleanTxt = txt.lines().map { it.trim() }.filter { it.count { c -> c.isLetterOrDigit() && c.code < 128 } >= 3 }.joinToString("\n").ifBlank { txt }
+            val cap = if (useCloud) 2400 else 1200
+            val prompt = if (Regex("""(?i)\b(summari[sz]e|summary)\b""").containsMatchIn(query)) "Extract the key facts from this document in 4-6 concise bullet points in English. State exact dates, names/counts, IDs/letter numbers, and purpose—never just say details are provided:\n${cleanTxt.take(cap)}" else "Answer '$query' concisely using this text (state exact dates, numbers, and names):\n${cleanTxt.take(cap)}"
             if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) {
                 val cfg = _cloudConfig.value
                 onAnswer(runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, prompt) }.getOrDefault("Cloud error"))
@@ -881,7 +883,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val wantsSummarize = Regex("""(?i)\b(?:summari[sz]e|summary|read|what\s+did)\b""").containsMatchIn(lowerAll) &&
             Regex("""(?i)\b(?:message|messages|msg|sent|send)\b""").containsMatchIn(lowerAll)
         if (wantsSummarize) {
-            val dateF = when { lowerAll.contains("yesterday") -> "yesterday"; lowerAll.contains("today") -> "today"; else -> "" }
+            val dateF = Regex("""\b(today|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b""").find(lowerAll)?.groupValues?.get(1).orEmpty()
             val rawP = Regex("""(?i)\b(?:message|messages|msg)\s+([a-zA-Z0-9._-]+?)\s+(?:sent|send)\b""").find(input)?.groupValues?.get(1)
                 ?: Regex("""(?i)\b(?:what\s+did|from)\s+([a-zA-Z0-9._-]+?)(?:\s+(?:sent|send)|$)""").find(input)?.groupValues?.get(1)
                 ?: Regex("""(?i)\b([a-zA-Z0-9._-]+?)'s\s+(?:last|latest)?\s*(?:message|messages|msg)\b""").find(input)?.groupValues?.get(1)
@@ -910,7 +912,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return listOf(
                     PlannedStep(TaskAction.OPEN_APP, target = "WhatsApp"),
                     PlannedStep(TaskAction.TAP_TARGET, target = person),
-                    PlannedStep(finalAction, extra = listOfNotNull(when { lowerAll.contains("yesterday") -> "yesterday"; lowerAll.contains("today") -> "today"; else -> null }, listOf("instagram", "youtube", "github", "facebook", "spotify", "reddit").firstOrNull { lowerAll.contains(it) }).joinToString("|"))
+                    PlannedStep(finalAction, extra = listOfNotNull(Regex("""\b(today|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b""").find(lowerAll)?.groupValues?.get(1), listOf("instagram", "youtube", "github", "facebook", "spotify", "reddit").firstOrNull { lowerAll.contains(it) }).joinToString("|"))
                 )
             }
         }
@@ -1474,7 +1476,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val maxTries = if (step.extra.contains("today") || step.extra.contains("yesterday")) 8 else 4
                 for (attempt in 0 until maxTries) {
                     if (!_isNavigating.value) return false to "Cancelled"
-                    val parts = step.extra.split("|"); val df = parts.firstOrNull { it == "today" || it == "yesterday" }.orEmpty(); val kf = parts.firstOrNull { it != "today" && it != "yesterday" }.orEmpty(); links = a.findLinksInChat(df, kf); if (links.isNotEmpty()) break
+                    val dSet = setOf("today","yesterday","monday","tuesday","wednesday","thursday","friday","saturday","sunday"); val parts = step.extra.split("|").filter { it.isNotBlank() }; val df = parts.firstOrNull { it.lowercase() in dSet }.orEmpty(); val kf = parts.firstOrNull { it.lowercase() !in dSet }.orEmpty(); links = a.findLinksInChat(df, kf); if (links.isNotEmpty()) break
                     a.scroll("up"); delay(800L)
                 }
                 if (links.isEmpty()) return false to "No link found in this chat"
@@ -1603,7 +1605,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!_floatingMode.value) bringSelfToFront(svc)
                 if (resolvedPdf.length < 45) return false to "PDF still loading or unreadable—try Float mode on the open PDF"
                 val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
-                val prompt = "Summarize this PDF clearly in 4-6 concise bullet points in English:\n${resolvedPdf.take(if (useCloud) 1400 else 650)}"
+                val cleanPdf = resolvedPdf.lines().map { it.trim() }.filter { it.count { c -> c.isLetterOrDigit() && c.code < 128 } >= 3 }.joinToString("\n").ifBlank { resolvedPdf }
+                val prompt = "Extract the key facts from this document in 4-6 concise bullet points in English. State exact dates, names/counts, IDs/letter numbers, and purpose—never just say details are provided:\n${cleanPdf.take(if (useCloud) 2400 else 1200)}"
                 if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
                 else if (isLoaded) { _isNavigating.value = true; activeGoal = "Summarize PDF"; runNextStep(extraNote = prompt) }
                 else appendMessage("Assistant", resolvedPdf.lines().take(8).joinToString("\n"))
