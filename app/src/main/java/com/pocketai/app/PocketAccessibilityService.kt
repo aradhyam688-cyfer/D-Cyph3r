@@ -708,7 +708,7 @@ class PocketAccessibilityService : AccessibilityService() {
         return if (tab != null) tap(tab.id) else null
     }
 
-    private fun findDateDividerBounds(elements: List<UiElement>, widthPx: Int, dateFilter: String): Pair<Int, Int>? {
+    private fun findDateDividerBounds(widthPx: Int, dateFilter: String): Pair<Int, Int>? {
         if (dateFilter.isBlank()) return null
         val target = dateFilter.lowercase().trim()
         val days = listOf("sunday","monday","tuesday","wednesday","thursday","friday","saturday")
@@ -734,7 +734,6 @@ class PocketAccessibilityService : AccessibilityService() {
             for (i in 0 until n.childCount) walk(n.getChild(i))
         }
         walk(rootInActiveWindow)
-        if (found.isEmpty()) elements.filter { !it.isEditable && it.bounds.left > widthPx * 0.2 && it.bounds.right < widthPx * 0.8 && divRe.matches(it.displayLabel.trim()) }.forEach { found.add(it.displayLabel.trim().lowercase() to it.bounds) }
         val dividers = found.distinctBy { it.first to it.second.top }.sortedBy { it.second.top }
         val idx = dividers.indexOfFirst { it.first.contains(target) || (altTarget.isNotBlank() && it.first.contains(altTarget)) }
         if (idx < 0) return null
