@@ -82,7 +82,7 @@ class PocketAccessibilityService : AccessibilityService() {
         Handler(Looper.getMainLooper()).post {
             runCatching { floatOverlayView?.let { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(it) }; floatOverlayView = null }
             if (!enabled) return@post
-            val accent = getSharedPreferences("pocketai_prefs", Context.MODE_PRIVATE).getLong("themeAccent", 0xFFA6FF3BL).toInt()
+            val accent = getSharedPreferences("pocketai_cloud", Context.MODE_PRIVATE).getLong("themeAccent", 0xFFA6FF3BL).toInt()
             fun glassBg(fill: Int, stroke: Int, r: Float) = android.graphics.drawable.GradientDrawable().apply {
                 setColor(fill); cornerRadius = r; setStroke(3, stroke)
             }
@@ -220,7 +220,7 @@ class PocketAccessibilityService : AccessibilityService() {
                 setPadding(36, 28, 36, 28)
             }
             val title = TextView(this).apply {
-                text = "PocketAI: Pick one"
+                text = "D-Cyph3r: Pick one"
                 setTextColor(Color.WHITE)
                 textSize = 16f
                 setPadding(0, 0, 0, 16)

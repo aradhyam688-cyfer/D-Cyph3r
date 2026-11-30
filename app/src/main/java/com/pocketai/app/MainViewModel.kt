@@ -238,7 +238,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             if (last != null && last.role == "Assistant") { list[list.lastIndex] = last.copy(text = last.text + rem); _messages.value = list }
                         }
                         _isGenerating.value = false
-                        var reply = _messages.value.lastOrNull()?.text.orEmpty()
+                        var reply = _messages.value.lastOrNull()?.text.orEmpty().replace(Regex("""(?im)^\s*(?:You|Assistant|Goal|Live web context)\s*:[^\n]*\n?"""), "").trim()
+                        val mList = _messages.value.toMutableList(); if (mList.isNotEmpty() && mList.last().role == "Assistant") { mList[mList.lastIndex] = mList.last().copy(text = reply); _messages.value = mList }
                         val isAnalytic = Regex("""(?i)\b(?:solve|summari[sz]e|research|explain|calculate|derive|analy[sz]e)\b""").containsMatchIn(activeGoal)
                         if (isAnalytic && reply.length < 15 && _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) {
                             pendingMsgPerson = null; _isNavigating.value = false
@@ -722,7 +723,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             appendMessage("Tool", "Research (${gathered.size} findings):\n$fullFacts")
             val modelSlice = if (_cloudConfig.value.apiKey.isNotBlank()) fullFacts.take(2200) else fullFacts.take(800)
             val prompt = "Write a clear, numbered Step 1, Step 2, Step 3... guide for '$cleanTopic' using ONLY relevant facts below (ignore off-topic snippets):\n$modelSlice"
-            if (_cloudConfig.value.apiKey.isNotBlank()) askCloudForHelp(prompt)
+            if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
             else if (isLoaded) { _isNavigating.value = true; activeGoal = topic; runNextStep(extraNote = prompt) }
             else appendMessage("Assistant", fullFacts)
         }
@@ -900,7 +901,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (docName.isNotBlank()) return listOf(PlannedStep(TaskAction.OPEN_APP, target = "Files"), PlannedStep(TaskAction.SEARCH, target = docName), PlannedStep(TaskAction.TAP_TARGET, target = docName))
         }
         if (Regex("""(?i)^(?:message|text|tell|whatsapp|send)\s+""").containsMatchIn(lowerAll)) {
-            val body = input.replaceFirst(Regex("""(?i)^(?:message|text|tell|whatsapp)\s+"""), "").trim()
+            val body = input.replaceFirst(Regex("""(?i)^(?:message|text|tell|whatsapp|send)\s+"""), "").trim()
             val qMatch = Regex("""^(.+?)\s+['"](.+?)['"]$""").find(body)
             val sMatch = Regex("""(?i)^(.+?)\s+(?:saying|that)\s+(.+)$""").find(body)
             val (person, msg) = when {
@@ -1006,7 +1007,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             saveFact(fact); appendMessage("You", trimmed); appendMessage("Tool", "Remembered: $fact"); return
         }
         if (Regex("""(?i)^/re?a?search\s+""").containsMatchIn(trimmed)) { val rq = trimmed.replaceFirst(Regex("""(?i)^/re?a?search\s+"""), "").trim(); appendMessage("You", trimmed); runResearch(rq); return }
-        if (Regex("""(?i)^/re?a?search\s+""").containsMatchIn(trimmed)) { val rq = trimmed.replaceFirst(Regex("""(?i)^/re?a?search\s+"""), "").trim(); appendMessage("You", trimmed); runResearch(rq); return }
         if (trimmed.startsWith("/cloud ", ignoreCase = true) || trimmed.startsWith("ask online ", ignoreCase = true)) {
             val q = trimmed.replaceFirst(Regex("""(?i)^(?:/cloud|ask online)\s+"""), "").trim()
             appendMessage("You", trimmed); askCloudForHelp(q); return
@@ -1039,6 +1039,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (rawPlan.isNotEmpty()) {
                 val validation = PlanValidator.validate(rawPlan)
                 if (!validation.isValid) { appendMessage("Tool", "Plan rejected: ${validation.error}"); return }
+                val dis = validation.validatedPlan.firstNotNullOfOrNull { st ->
+                    val k = when (st.action) {
+                        TaskAction.MESSAGE_CONTACT, TaskAction.THINK_AND_MESSAGE, TaskAction.FIND_OPEN_PDF, TaskAction.FIND_OPEN_LINK, TaskAction.SUMMARIZE_MESSAGES -> "WhatsApp"
+                        TaskAction.DOOMSCROLL -> "YouTube"; TaskAction.CALL_CONTACT -> "Calls"
+                        TaskAction.ANALYZE_SCREEN, TaskAction.SUMMARIZE_PDF -> "PDF/OCR"
+                        TaskAction.WEB_SEARCH_NARRATE -> "Live Web"
+                        TaskAction.FLASHLIGHT, TaskAction.SET_ALARM, TaskAction.SET_TIMER -> "Device Controls"
+                        TaskAction.COMPOSE_EMAIL, TaskAction.SUMMARIZE_EMAIL -> "Email"; else -> null
+                    }
+                    if (k != null && _toolToggles.value[k] == false) k else null
+                }
+                if (dis != null) { appendMessage("Tool", "$dis is disabled in Tools."); return }
                 _activeTask.value = AgentTask(originalInstruction = trimmed, objective = "Execute ${validation.validatedPlan.size}-step workflow", plan = validation.validatedPlan, status = TaskStatus.RUNNING)
                 _isNavigating.value = true
                 viewModelScope.launch(Dispatchers.IO) { executeCurrentTask() }
@@ -1171,7 +1183,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun summarizeNotifications() {
         val list = SmartNotificationService.snapshot()
         if (list.isEmpty()) {
-            appendMessage("Assistant", "No notifications captured yet. Enable PocketAI under Settings -> Notification Access.")
+            appendMessage("Assistant", "No notifications captured yet. Enable D-Cyph3r under Settings -> Notification Access.")
             return
         }
         val grouped = list.groupBy { it.category }.entries.joinToString("\n") { (cat, items) ->
@@ -1538,7 +1550,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (msgs.isEmpty()) return false to "No incoming messages found from ${step.target}"
                 val joined = msgs.takeLast(8).joinToString("\n- ", prefix = "- ")
                 val prompt = "Reply with ONLY a concise 2-3 sentence summary in English (no You:/Goal: prefix) of these messages from ${step.target}:\n$joined"
-                if (_cloudConfig.value.apiKey.isNotBlank()) {
+                if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) {
                     askCloudForHelp(prompt)
                 } else if (isLoaded) {
                     runNextStep(extraNote = prompt)
@@ -1554,9 +1566,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val ocrText = if (svc != null && pkg != "com.pocketai.app") svc.captureScreenOcr() else ""
                 val accText = if (svc == null || pkg == "com.pocketai.app") svc?.lastExternalScreenText.orEmpty() else svc.readMultiPagePdfText(1500)
                 val resolvedPdf = if (ocrText.length >= 60) ocrText else accText
+                $ret_home
                 if (resolvedPdf.length < 30) return false to "Could not read text from this PDF"
                 val prompt = "Summarize this PDF clearly in 4-6 concise bullet points in English:\n${resolvedPdf.take(1400)}"
-                if (_cloudConfig.value.apiKey.isNotBlank()) askCloudForHelp(prompt)
+                if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
                 else if (isLoaded) { _isNavigating.value = true; activeGoal = "Summarize PDF"; runNextStep(extraNote = prompt) }
                 else appendMessage("Assistant", resolvedPdf.lines().take(8).joinToString("\n"))
                 true to "Summarized PDF"
@@ -1573,6 +1586,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val body = if (svc == null || pkg == "com.pocketai.app") svc?.lastExternalScreenText.orEmpty()
                     else svc.readFullScreenText(2200).ifBlank { svc.captureScreenOcr() }
+                $ret_home
                 if (body.length < 40) return false to "Could not read email text on screen"
                 val prompt = "Summarize this email concisely (Sender, Subject, Key Points, Action Needed) in English:\n${body.take(1400)}"
                 if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
@@ -1718,7 +1732,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_confirmEveryTask.value) {
             val anyTool = Regex("""\[TOOL:[^\]]+\]""").find(reply)
             if (anyTool != null) {
-                updateTask { it.copy(status = TaskStatus.WAITING_CONFIRMATION) }
+                _activeTask.value = null
                 _pendingConfirmation.value = PendingAction("Allow D-Cyph3r to run this action?\n${anyTool.value}", anyTool.value)
                 return
             }

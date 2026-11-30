@@ -31,6 +31,10 @@ object NeuralVoiceEngine {
     @Volatile private var loadedVoiceId: String? = null
     @Volatile private var activeTrack: AudioTrack? = null
     private val trackLock = Any()
+    private val speakSeq = java.util.concurrent.atomic.AtomicLong(0L)
+    @Volatile private var activePlayer: android.media.MediaPlayer? = null
+    fun nextSeq(): Long = speakSeq.incrementAndGet()
+    fun currentSeq(): Long = speakSeq.get()
     @Volatile var lastError: String? = null
 
     fun voiceDir(ctx: Context, id: String) = File(ctx.filesDir, "neural_voices/$id")
@@ -39,7 +43,7 @@ object NeuralVoiceEngine {
         return d.exists() && File(d, "tokens.txt").exists() && (d.listFiles()?.any { it.extension == "onnx" } == true)
     }
 
-    fun stop() { synchronized(trackLock) { runCatching { activeTrack?.pause(); activeTrack?.flush(); activeTrack?.stop(); activeTrack?.release() }; activeTrack = null } }
+    fun stop(bumpSeq: Boolean = true) { if (bumpSeq) speakSeq.incrementAndGet(); synchronized(trackLock) { runCatching { activeTrack?.pause(); activeTrack?.flush(); activeTrack?.stop(); activeTrack?.release() }; activeTrack = null; runCatching { activePlayer?.stop(); activePlayer?.release() }; activePlayer = null } }
 
     fun downloadVoice(ctx: Context, id: String, onProgress: (Int) -> Unit) {
         val root = File(ctx.filesDir, "neural_voices").apply { mkdirs() }
@@ -93,7 +97,7 @@ object NeuralVoiceEngine {
         return true
     }
 
-    fun speak(ctx: Context, id: String, text: String, speed: Float, ultronDsp: Boolean): Boolean {
+    fun speak(ctx: Context, id: String, text: String, speed: Float, ultronDsp: Boolean, seq: Long = speakSeq.get()): Boolean {
         return try {
             if (!ensureLoaded(ctx, id)) return false
             val audio = tts?.generate(text = text, sid = 0, speed = speed) ?: run { lastError = "TTS generate returned null"; return false }
@@ -119,7 +123,8 @@ object NeuralVoiceEngine {
                     pcm[i] = (mix.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
                 }
             }
-            stop()
+            if (seq != speakSeq.get()) return false
+            stop(bumpSeq = false)
             val minBuf = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(4096)
             val track = AudioTrack.Builder()
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
@@ -133,7 +138,7 @@ object NeuralVoiceEngine {
             while (off < pcm.size) {
                 val chunk = minOf(4096, pcm.size - off)
                 val wrote = synchronized(trackLock) {
-                    if (activeTrack !== track || track.state != AudioTrack.STATE_INITIALIZED) -1
+                    if (seq != speakSeq.get() || activeTrack !== track || track.state != AudioTrack.STATE_INITIALIZED) -1
                     else track.write(pcm, off, chunk)
                 }
                 if (wrote <= 0) break
@@ -176,7 +181,7 @@ object NeuralVoiceEngine {
         return extractedRoot
     }
 
-    fun speakHttpEndpoint(ctx: Context, endpointUrl: String, text: String): Boolean {
+    fun speakHttpEndpoint(ctx: Context, endpointUrl: String, text: String, seq: Long = speakSeq.get()): Boolean {
         return try {
             val conn = (URL(endpointUrl.trim()).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"; doOutput = true; connectTimeout = 8000; readTimeout = 30000
@@ -188,8 +193,10 @@ object NeuralVoiceEngine {
             if (conn.responseCode !in 200..299) { lastError = "HTTP ${conn.responseCode}"; return false }
             val out = File(ctx.cacheDir, "custom_tts_audio.bin")
             conn.inputStream.use { inp -> FileOutputStream(out).use { inp.copyTo(it) } }
-            stop()
+            if (seq != speakSeq.get()) return false
+            stop(bumpSeq = false)
             val mp = android.media.MediaPlayer().apply {
+                activePlayer = this
                 setDataSource(out.absolutePath); prepare(); start()
                 setOnCompletionListener { it.release() }
             }

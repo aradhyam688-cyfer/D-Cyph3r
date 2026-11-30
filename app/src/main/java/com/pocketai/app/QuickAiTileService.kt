@@ -11,7 +11,7 @@ class QuickAiTileService : TileService() {
         super.onStartListening()
         qsTile?.apply {
             state = Tile.STATE_ACTIVE
-            label = "PocketAI"
+            label = "D-Cyph3r"
             updateTile()
         }
     }

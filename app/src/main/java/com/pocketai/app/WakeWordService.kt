@@ -12,14 +12,14 @@ class WakeWordService : Service() {
         val chId = "pocketai_wake"
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(chId, "PocketAI Wake Listener", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(chId, "D-Cyph3r Wake Listener", NotificationManager.IMPORTANCE_LOW)
         )
         val notif = Notification.Builder(this, chId)
-            .setContentTitle("PocketAI Wake Mode")
+            .setContentTitle("D-Cyph3r Wake Mode")
             .setContentText("Listening for \"Ultron\"...")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .build()
-        startForeground(101, notif)
+        startForeground(102, notif)
         return START_STICKY
     }
 

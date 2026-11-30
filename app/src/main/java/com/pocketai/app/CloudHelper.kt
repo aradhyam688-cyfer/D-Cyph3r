@@ -7,7 +7,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 enum class CloudProvider(val label: String, val defaultModel: String) {
-    GEMINI("Gemini", "gemini-3.5-flash-lite"),
+    GEMINI("Gemini", "gemini-2.5-flash-lite"),
     OPENAI("ChatGPT", "gpt-4o-mini"),
     CLAUDE("Claude", "claude-sonnet-4-5")
 }

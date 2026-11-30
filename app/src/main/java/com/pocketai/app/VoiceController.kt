@@ -160,13 +160,14 @@ class VoiceController(
         val clean = rawText.replace(Regex("""\[TOOL:[^\]]+\]"""), "").replace(Regex("""(?im)^\s*(?:You|Assistant|Goal|Live web context)\s*:[^\n]*\n?"""), "").replace("—", ", ").replace("...", ", ").trim()
         if (clean.isEmpty()) return
         stopSpeaking()
+        val seq = NeuralVoiceEngine.nextSeq()
         if (useCustomEndpoint && customEndpoint.isNotBlank()) {
             thread {
-                val ok = NeuralVoiceEngine.speakHttpEndpoint(context, customEndpoint, clean)
+                val ok = NeuralVoiceEngine.speakHttpEndpoint(context, customEndpoint, clean, seq)
                 if (!ok) {
                     mainHandler.post {
                         NeuralVoiceEngine.lastError?.let { onError("Neural TTS error: $it") }
-                        if (ttsReady) tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "ultron_utt")
+                        if (seq == NeuralVoiceEngine.currentSeq() && ttsReady) tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "ultron_utt")
                     }
                 }
             }
@@ -174,11 +175,11 @@ class VoiceController(
         }
         if (useNeuralVoice && NeuralVoiceEngine.isDownloaded(context, neuralVoiceId)) {
             thread {
-                val ok = runCatching { NeuralVoiceEngine.speak(context, neuralVoiceId, clean, neuralSpeed, metallicMode) }.getOrDefault(false)
+                val ok = runCatching { NeuralVoiceEngine.speak(context, neuralVoiceId, clean, neuralSpeed, metallicMode, seq) }.getOrDefault(false)
                 if (!ok) {
                     mainHandler.post {
                         NeuralVoiceEngine.lastError?.let { onError("Neural TTS error: $it") }
-                        if (ttsReady) tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "ultron_utt")
+                        if (seq == NeuralVoiceEngine.currentSeq() && ttsReady) tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "ultron_utt")
                     }
                 }
             }
@@ -205,11 +206,10 @@ class VoiceController(
                 var lp = 0f; var hp = 0f; var prev = 0f
                 for (i in 0 until n) {
                     val orig = src[i] / 32768f
-                    val pIdx = (i * 0.82f)
-                    val p0 = pIdx.toInt().coerceIn(0, n - 1); val p1 = (p0 + 1).coerceAtMost(n - 1)
-                    val frac = pIdx - p0
-                    val pitched = ((src[p0] * (1f - frac) + src[p1] * frac) / 32768f)
-                    val layered = orig * 0.72f + pitched * 0.52f
+                    val c1 = (sr * 0.006f).toInt().coerceAtLeast(1); val c2 = (sr * 0.0095f).toInt().coerceAtLeast(1)
+                    val comb = (if (i > c1) src[i - c1] / 32768f * 0.42f else 0f) + (if (i > c2) src[i - c2] / 32768f * 0.32f else 0f)
+                    val ring = orig * (0.82f + 0.18f * sin(2.0 * Math.PI * 38.0 * i / sr).toFloat())
+                    val layered = ring * 0.75f + comb
                     val lfo = 0.0030f + 0.0015f * sin(2.0 * Math.PI * 0.9 * i / sr).toFloat()
                     val fd = (sr * lfo).toInt().coerceIn(1, n - 1)
                     val fl = if (i >= fd) layered + flBuf[i - fd] * 0.42f else layered

@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
                             LazyColumn { item { Text(showCrash ?: "") } }
                         }
                     } else {
-                        PocketAIScreen(sharedText = shared)
+                        PocketAIScreen(sharedText = shared, initialStream = sharedStream, initialMime = sharedMime, openPal = openPal)
                     }
                 }
             }
@@ -268,10 +268,15 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs); voice.release() }
     }
 
-    LaunchedEffect(isGenerating, messages.size) {
-        if (!isGenerating && voiceEnabled) {
+    var allowAutoSpeak by remember { mutableStateOf(false) }
+    var lastSpokenIdx by remember { mutableStateOf(-1) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(1800L); allowAutoSpeak = true }
+    LaunchedEffect(isGenerating, messages.size, allowAutoSpeak) {
+        if (!allowAutoSpeak) { lastSpokenIdx = messages.lastIndex; return@LaunchedEffect }
+        if (!isGenerating && voiceEnabled && messages.lastIndex > lastSpokenIdx) {
             val last = messages.lastOrNull()
             if (last != null && (last.role == "Assistant" || last.role.startsWith("Cloud")) && last.text.isNotBlank()) {
+                lastSpokenIdx = messages.lastIndex
                 voice.speak(last.text)
             }
         }
@@ -423,7 +428,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
             onDismissRequest = { showVoiceDialog = false },
             title = { Text("Voice & Wake Word") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = wake, onCheckedChange = { wake = it })
                         Text("Wake mode (\"Ultron\")")
