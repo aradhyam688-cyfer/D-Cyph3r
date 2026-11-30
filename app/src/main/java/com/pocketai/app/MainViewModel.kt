@@ -898,7 +898,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (isWa && (wantsPdf || wantsLink)) {
             val rawPerson =
                 Regex("""(?i)\b(?:with|from|by)\s+([a-zA-Z0-9 ._-]+?)(?=\s*(?:,|\band\b|\bthen\b|\bsent\b|\bon\b|\bin\b|$))""").find(input)?.groupValues?.get(1)
-                    ?: Regex("""(?i)\b(?:last|latest)\s+(?:pdf|document|link)\s+([a-zA-Z0-9 ._-]+?)\s+sent\b""").find(input)?.groupValues?.get(1)
+                    ?: Regex("""(?i)\b(?:the|last|latest|a)?\s*(?:pdf|document|link)\s+([a-zA-Z0-9 ._-]+?)\s+sent\b""").find(input)?.groupValues?.get(1)
                     ?: Regex("""(?i)\b([a-zA-Z0-9._-]+)'s\s+(?:last|latest)\s+(?:pdf|document|link)\b""").find(input)?.groupValues?.get(1)
                     ?: Regex("""(?i)\b([a-zA-Z0-9._-]+)\s+(?:sent|send)\s+(?:a\s+|the\s+)?(?:last|latest)?\s*(?:pdf|document|link)\b""").find(input)?.groupValues?.get(1)
             var person = rawPerson?.trim().orEmpty()
@@ -1588,14 +1588,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val pkg = svc?.observeScreen()?.packageName.orEmpty()
                 var ocrText = ""
                 if (svc != null && pkg != "com.pocketai.app") {
-                    for (tryOcr in 1..3) {
+                    for (tryOcr in 1..4) {
                         ocrText = svc.captureScreenOcr()
                         if (ocrText.length >= 60) break
                         delay(1200L)
                     }
                 }
                 val accText = if (svc == null || pkg == "com.pocketai.app") svc?.lastExternalScreenText.orEmpty() else svc.readMultiPagePdfText(1500)
-                val resolvedPdf = if (ocrText.length >= 60) ocrText else accText
+                val cleanAcc = accText.lines().filterNot { Regex("""(?i)\b(empty page|scroll bar|navigate up|edit file|more options|pages? visible)\b""").containsMatchIn(it) }.joinToString("\n").trim()
+                val resolvedPdf = if (ocrText.length >= 60) ocrText else cleanAcc
                 if (!_floatingMode.value) bringSelfToFront(svc)
                 if (resolvedPdf.length < 30) return false to "Could not read text from this PDF"
                 val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
