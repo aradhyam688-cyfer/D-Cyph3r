@@ -1589,7 +1589,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     while (_isNavigating.value && elapsedMs < 90000L) {
                         if (svc.isShortsAd()) break
                         val p = svc.getShortsBarProgress()
-                        if (p != null) { sawBar = true; if (p >= 0.95f || (maxSeen >= 0.78f && p <= 0.15f)) break; if (p > maxSeen) maxSeen = p }
+                        if (p != null) { sawBar = true; if (maxSeen >= 0.75f && p <= 0.18f) break; if (p >= 0.97f) { delay(1100L); break }; if (p > maxSeen) maxSeen = p }
                         else if (!sawBar && elapsedMs >= 25000L) break
                         delay(600L); elapsedMs += 600L
                     }
