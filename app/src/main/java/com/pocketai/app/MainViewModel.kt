@@ -1584,21 +1584,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 true to "Summarized ${msgs.size} message(s) from ${step.target}"
             }
             TaskAction.SUMMARIZE_PDF -> {
-                if (step.target.isNotBlank()) delay(1600L)
-                val pkg = svc?.observeScreen()?.packageName.orEmpty()
+                if (step.target.isNotBlank()) delay(2200L)
+                var pkg = svc?.observeScreen()?.packageName.orEmpty()
                 var ocrText = ""
-                if (svc != null && pkg != "com.pocketai.app") {
+                if (svc != null) {
                     for (tryOcr in 1..4) {
-                        ocrText = svc.captureScreenOcr()
-                        if (ocrText.length >= 60) break
-                        delay(1200L)
+                        pkg = svc.observeScreen().packageName
+                        if (pkg != "com.pocketai.app" && pkg != "com.whatsapp") {
+                            ocrText = svc.captureScreenOcr()
+                            if (ocrText.length >= 80) break
+                        }
+                        delay(1300L)
                     }
                 }
                 val accText = if (svc == null || pkg == "com.pocketai.app") svc?.lastExternalScreenText.orEmpty() else svc.readMultiPagePdfText(1500)
-                val cleanAcc = accText.lines().filterNot { Regex("""(?i)\b(empty page|scroll bar|navigate up|edit file|more options|pages? visible)\b""").containsMatchIn(it) }.joinToString("\n").trim()
-                val resolvedPdf = if (ocrText.length >= 60) ocrText else cleanAcc
+                val cleanAcc = accText.lines().filterNot { Regex("""(?i)\b(empty page|scroll bar|navigate up|edit file|more options|pages? visible|download|forward)\b""").containsMatchIn(it) }.joinToString("\n").trim()
+                val resolvedPdf = if (ocrText.length >= 80) ocrText else cleanAcc
                 if (!_floatingMode.value) bringSelfToFront(svc)
-                if (resolvedPdf.length < 30) return false to "Could not read text from this PDF"
+                if (resolvedPdf.length < 45) return false to "PDF still loading or unreadable—try Float mode on the open PDF"
                 val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
                 val prompt = "Summarize this PDF clearly in 4-6 concise bullet points in English:\n${resolvedPdf.take(if (useCloud) 1400 else 650)}"
                 if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
