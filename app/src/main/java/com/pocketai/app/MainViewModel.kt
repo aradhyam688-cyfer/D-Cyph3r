@@ -838,7 +838,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val q = lowerAll.replaceFirst(Regex("""(?i)^(?:google|look up|search web for)\s+"""), "").trim()
             return listOf(PlannedStep(TaskAction.WEB_SEARCH_NARRATE, target = q))
         }
-        val thinkMatch = Regex("""(?i)(?:open\s+(?:wa|whatsapp)\s*(?:,|and|then)?\s*)?think\s+(?:and\s+)?(?:message|text|tell|reply)\s+([a-zA-Z0-9._-]+)\s+(?:on|about|regarding|that|saying)\s+(.+)$""").find(input)
+        val thinkMatch = Regex("""(?i)(?:open\s+(?:wa|whatsapp)\s*(?:,|and|then)?\s*)?think\s+(?:and\s+)?(?:message|text|tell|reply)\s+([a-zA-Z0-9._-]+)\s+(?:(?:on|about|regarding|that|saying)\s+)?(.+)$""").find(input)
         if (thinkMatch != null) {
             return listOf(PlannedStep(TaskAction.THINK_AND_MESSAGE, target = thinkMatch.groupValues[1].trim(), extra = thinkMatch.groupValues[2].trim()))
         }
