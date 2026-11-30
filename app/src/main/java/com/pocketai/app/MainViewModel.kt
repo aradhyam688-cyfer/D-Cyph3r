@@ -54,7 +54,12 @@ data class ThemeConfig(
     val accentHex: Long = 0xFFA6FF3BL,
     val bgMode: Int = 0,
     val glowIntensity: Float = 0.25f,
-    val borderAlpha: Float = 0.14f
+    val borderAlpha: Float = 0.14f,
+    val cornerRadius: Int = 18,
+    val glassAlpha: Float = 0.10f,
+    val fontSizeSp: Int = 15,
+    val navLabelMode: Int = 0,
+    val hideTelemetry: Boolean = false
 )
 data class ModelConfig(
     val contextLength: Int = 1024,
@@ -285,12 +290,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         accentHex = prefs.getLong("themeAccent", 0xFFA6FF3BL),
         bgMode = prefs.getInt("themeBgMode", 0),
         glowIntensity = prefs.getFloat("themeGlow", 0.25f),
-        borderAlpha = prefs.getFloat("themeBorder", 0.14f)
+        borderAlpha = prefs.getFloat("themeBorder", 0.14f),
+        cornerRadius = prefs.getInt("themeCorner", 18),
+        glassAlpha = prefs.getFloat("themeGlass", 0.10f),
+        fontSizeSp = prefs.getInt("themeFont", 15),
+        navLabelMode = prefs.getInt("themeNavLbl", 0),
+        hideTelemetry = prefs.getBoolean("themeHideTel", false)
     )
 
     fun saveThemeConfig(cfg: ThemeConfig) {
         prefs.edit().putLong("themeAccent", cfg.accentHex).putInt("themeBgMode", cfg.bgMode)
-            .putFloat("themeGlow", cfg.glowIntensity).putFloat("themeBorder", cfg.borderAlpha).apply()
+            .putFloat("themeGlow", cfg.glowIntensity).putFloat("themeBorder", cfg.borderAlpha)
+            .putInt("themeCorner", cfg.cornerRadius).putFloat("themeGlass", cfg.glassAlpha)
+            .putInt("themeFont", cfg.fontSizeSp).putInt("themeNavLbl", cfg.navLabelMode)
+            .putBoolean("themeHideTel", cfg.hideTelemetry).apply()
         _themeConfig.value = cfg
     }
 

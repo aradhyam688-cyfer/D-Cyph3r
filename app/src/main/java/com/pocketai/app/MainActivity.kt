@@ -123,7 +123,7 @@ private fun formatRichText(raw: String): AnnotatedString {
 }
 
 @Composable
-private fun GlassPillNavBar(activeTab: Int, accentColor: Color, borderColor: Color, onSelect: (Int) -> Unit) {
+private fun GlassPillNavBar(activeTab: Int, accentColor: Color, borderColor: Color, labelMode: Int = 0, onSelect: (Int) -> Unit) {
     Surface(
         color = Color(0xD9101016),
         shape = RoundedCornerShape(32.dp),
@@ -146,7 +146,7 @@ private fun GlassPillNavBar(activeTab: Int, accentColor: Color, borderColor: Col
                 ) {
                     Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
                         Icon(icon, contentDescription = lbl, tint = if (sel) accentColor else Color(0xFF9C9CA8), modifier = Modifier.size(18.dp))
-                        if (sel) {
+                        if (labelMode == 1 || (labelMode == 0 && sel)) {
                             Spacer(Modifier.width(4.dp))
                             Text(lbl, color = accentColor, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
@@ -553,6 +553,8 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
     val accentColor = Color(themeCfg.accentHex)
     val bgColor = when (themeCfg.bgMode) { 1 -> Color(0xFF000000); 2 -> Color(0xFF0B1020); else -> Color(0xFF060608) }
     val dynBorder = Color.White.copy(alpha = themeCfg.borderAlpha)
+    val dynGlass = Color.White.copy(alpha = themeCfg.glassAlpha)
+    val dynCorner = themeCfg.cornerRadius.dp
 
     pendingCall?.let { person ->
         AlertDialog(
@@ -571,11 +573,25 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
         var selBg by remember { mutableStateOf(themeCfg.bgMode) }
         var glow by remember { mutableStateOf(themeCfg.glowIntensity) }
         var bAlpha by remember { mutableStateOf(themeCfg.borderAlpha) }
+        var corner by remember { mutableStateOf(themeCfg.cornerRadius) }
+        var glassA by remember { mutableStateOf(themeCfg.glassAlpha) }
+        var fontSp by remember { mutableStateOf(themeCfg.fontSizeSp) }
+        var navLbl by remember { mutableStateOf(themeCfg.navLabelMode) }
+        var hideTel by remember { mutableStateOf(themeCfg.hideTelemetry) }
         AlertDialog(
             onDismissRequest = { showThemeDialog = false },
-            title = { Text("Theme Colors") },
+            title = { Text("UI & Theme Studio") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Presets")
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            Triple("Ultron", 0xFFFF3B5CL, 1), Triple("Cyber", 0xFFA6FF3BL, 0),
+                            Triple("Arc", 0xFF00E5FFL, 2), Triple("Phantom", 0xFFA855F7L, 0), Triple("Stealth", 0xFFE2E8F0L, 1)
+                        ).forEach { (nm, hx, bm) ->
+                            FilterChip(selected = selAccent == hx && selBg == bm, onClick = { selAccent = hx; selBg = bm }, label = { Text(nm) })
+                        }
+                    }
                     Text("Accent Color")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(0xFFA6FF3BL, 0xFF00E5FFL, 0xFFFF3B5CL, 0xFFA855F7L, 0xFFFFB300L).forEach { hex ->
@@ -595,10 +611,23 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                     Slider(value = glow, onValueChange = { glow = it }, valueRange = 0f..0.45f)
                     Text("Border Brightness")
                     Slider(value = bAlpha, onValueChange = { bAlpha = it }, valueRange = 0.05f..0.35f)
+                    Text("Corner Radius: ${corner}dp")
+                    Slider(value = corner.toFloat(), onValueChange = { corner = it.toInt() }, valueRange = 8f..24f)
+                    Text("Glass Opacity: ${"%.2f".format(glassA)}")
+                    Slider(value = glassA, onValueChange = { glassA = it }, valueRange = 0.04f..0.28f)
+                    Text("Chat Text Size")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(13 to "Compact", 15 to "Normal", 17 to "Large").forEach { (sz, lbl) -> FilterChip(selected = fontSp == sz, onClick = { fontSp = sz }, label = { Text(lbl) }) }
+                    }
+                    Text("Nav Bar Labels")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0 to "Active", 1 to "Always", 2 to "Icons").forEach { (m, lbl) -> FilterChip(selected = navLbl == m, onClick = { navLbl = m }, label = { Text(lbl) }) }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = hideTel, onCheckedChange = { hideTel = it }); Text("Hide RAM/Temp Header") }
                 }
             },
             confirmButton = {
-                Button(onClick = { vm.saveThemeConfig(ThemeConfig(selAccent, selBg, glow, bAlpha)); showThemeDialog = false }) { Text("Apply") }
+                Button(onClick = { vm.saveThemeConfig(ThemeConfig(selAccent, selBg, glow, bAlpha, corner, glassA, fontSp, navLbl, hideTel)); showThemeDialog = false }) { Text("Apply") }
             },
             dismissButton = { TextButton(onClick = { showThemeDialog = false }) { Text("Cancel") } }
         )
@@ -620,12 +649,12 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
         Column(modifier = Modifier.fillMaxSize().systemBarsPadding().padding(12.dp)) {
             if (activeTab == 1) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) { ToolsManagerTab(vm, accentColor, dynBorder, onPickKbDoc = { kbPicker.launch(arrayOf("*/*")) }, onOpenVision = { showVisionDialog = true }, onSwitchToChat = { activeTab = 0 }) }
-                GlassPillNavBar(activeTab = activeTab, accentColor = accentColor, borderColor = dynBorder, onSelect = { activeTab = it })
+                GlassPillNavBar(activeTab = activeTab, accentColor = accentColor, borderColor = dynBorder, labelMode = themeCfg.navLabelMode, onSelect = { activeTab = it })
                 return@Box
             }
             if (activeTab == 2) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) { DashboardTab(vm, accentColor, dynBorder) }
-                GlassPillNavBar(activeTab = activeTab, accentColor = accentColor, borderColor = dynBorder, onSelect = { activeTab = it })
+                GlassPillNavBar(activeTab = activeTab, accentColor = accentColor, borderColor = dynBorder, labelMode = themeCfg.navLabelMode, onSelect = { activeTab = it })
                 return@Box
             }
             if (activeTab == 3) {
@@ -647,7 +676,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                         }
                     }
                 }
-                GlassPillNavBar(activeTab = activeTab, accentColor = accentColor, borderColor = dynBorder, onSelect = { activeTab = it })
+                GlassPillNavBar(activeTab = activeTab, accentColor = accentColor, borderColor = dynBorder, labelMode = themeCfg.navLabelMode, onSelect = { activeTab = it })
                 return@Box
             }
             val header = buildString {
@@ -666,7 +695,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                     else -> Color(0xFFFF5252)
                 }
                 Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(dotColor))
-                Text(text = header, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                Text(text = if (themeCfg.hideTelemetry) "D-Cyph3r" else header, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                 TextButton(onClick = { showToolbar = !showToolbar }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) { Text(if (showToolbar) "▲" else "▼", color = accentColor) }
             }
             Spacer(Modifier.height(8.dp))
@@ -701,8 +730,8 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                 items(messages) { msg ->
                     when (msg.role) {
                         "You" -> Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            Surface(color = accentColor.copy(alpha = 0.16f), shape = RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp), border = BorderStroke(1.dp, Brush.linearGradient(listOf(accentColor.copy(alpha = 0.45f), Color(0x18FFFFFF)))), modifier = Modifier.widthIn(max = 300.dp)) {
-                                Text(msg.text, modifier = Modifier.padding(12.dp), color = Color(0xFFF4FFE8))
+                            Surface(color = accentColor.copy(alpha = (themeCfg.glassAlpha + 0.06f).coerceAtMost(0.35f)), shape = RoundedCornerShape(dynCorner, dynCorner, 4.dp, dynCorner), border = BorderStroke(1.dp, Brush.linearGradient(listOf(accentColor.copy(alpha = 0.45f), Color(0x18FFFFFF)))), modifier = Modifier.widthIn(max = 300.dp)) {
+                                Text(msg.text, modifier = Modifier.padding(12.dp), color = Color(0xFFF4FFE8), fontSize = androidx.compose.ui.unit.TextUnit(themeCfg.fontSizeSp.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp))
                             }
                         }
                         "Tool" -> Surface(color = Color(0x12FFFFFF), shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Color(0x1EFFFFFF)), modifier = Modifier.fillMaxWidth()) {
@@ -712,7 +741,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                             }
                         }
                         else -> Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                            Surface(color = GlassFill, shape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.widthIn(max = 320.dp)) {
+                            Surface(color = dynGlass, shape = RoundedCornerShape(dynCorner, dynCorner, dynCorner, 4.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.widthIn(max = 320.dp)) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                         Text(msg.role, style = MaterialTheme.typography.labelSmall, color = accentColor)
@@ -728,7 +757,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     SelectionContainer {
-                                        Text(if (msg.text.isBlank() && isGenerating) AnnotatedString("Processing...") else formatRichText(msg.text), color = if (msg.text.isBlank()) accentColor.copy(alpha = 0.85f) else Color(0xFFF0F0F5))
+                                        Text(if (msg.text.isBlank() && isGenerating) AnnotatedString("Processing...") else formatRichText(msg.text), color = if (msg.text.isBlank()) accentColor.copy(alpha = 0.85f) else Color(0xFFF0F0F5), fontSize = androidx.compose.ui.unit.TextUnit(themeCfg.fontSizeSp.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp))
                                     }
                                 }
                             }
@@ -750,7 +779,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                 FilledIconButton(enabled = !isGenerating && !isNavigating, onClick = { vm.sendMessage(input); input = "" }) { Icon(Icons.Rounded.Send, contentDescription = "Send") }
             }
             Spacer(Modifier.height(4.dp))
-            GlassPillNavBar(activeTab = activeTab, accentColor = accentColor, borderColor = dynBorder, onSelect = { activeTab = it })
+            GlassPillNavBar(activeTab = activeTab, accentColor = accentColor, borderColor = dynBorder, labelMode = themeCfg.navLabelMode, onSelect = { activeTab = it })
         }
     }
 }
