@@ -157,7 +157,7 @@ class VoiceController(
     fun stopListening() { mainHandler.post { runCatching { recognizer?.stopListening() }; onListeningChanged(false) } }
 
     fun speak(rawText: String) {
-        val clean = rawText.replace(Regex("""\[TOOL:[^\]]+\]"""), "").replace("—", ", ").replace("...", ", ").trim()
+        val clean = rawText.replace(Regex("""\[TOOL:[^\]]+\]"""), "").replace(Regex("""(?im)^\s*(?:You|Assistant|Goal|Live web context)\s*:[^\n]*\n?"""), "").replace("—", ", ").replace("...", ", ").trim()
         if (clean.isEmpty()) return
         stopSpeaking()
         if (useCustomEndpoint && customEndpoint.isNotBlank()) {

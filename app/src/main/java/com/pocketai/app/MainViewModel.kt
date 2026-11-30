@@ -1243,7 +1243,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (task.status == TaskStatus.PAUSED || task.status == TaskStatus.CANCELLED) break
             if (task.currentStepIndex >= task.plan.size) { updateTask { it.copy(status = TaskStatus.COMPLETED) }; _isNavigating.value = false; break }
             val step = task.plan[task.currentStepIndex]
-            if (step.requiresConfirmation && step.action == TaskAction.OPEN_APP) {
+            if (_confirmEveryTask.value && step.requiresConfirmation && step.action == TaskAction.OPEN_APP) {
                 val resolved = ToolRegistry.resolveFallbackApp(getApplication(), "open ${step.target}")
                 if (resolved == null) {
                     val msg = "App not found: ${step.target}"
@@ -1530,9 +1530,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!opened) return false to "Could not find chat for '${step.target}'"
                 delay(900L)
                 val msgs = svc.readIncomingMessages(step.extra)
+                getApplication<Application>().packageManager.getLaunchIntentForPackage("com.pocketai.app")?.let {
+                    it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                    getApplication<Application>().startActivity(it)
+                }
                 if (msgs.isEmpty()) return false to "No incoming messages found from ${step.target}"
                 val joined = msgs.takeLast(8).joinToString("\n- ", prefix = "- ")
-                val prompt = "Summarize these incoming WhatsApp messages from ${step.target} concisely in English:\n$joined"
+                val prompt = "Reply with ONLY a concise 2-3 sentence summary in English (no You:/Goal: prefix) of these messages from ${step.target}:\n$joined"
                 if (_cloudConfig.value.apiKey.isNotBlank()) {
                     askCloudForHelp(prompt)
                 } else if (isLoaded) {
@@ -1709,7 +1713,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (!_isNavigating.value) return
         val reply = _messages.value.lastOrNull()?.text.orEmpty()
         val openMatch = openAppRegex.find(reply)
-        if (openMatch != null) { _pendingConfirmation.value = PendingAction("Allow Ultron to launch this app?\n${openMatch.value}", openMatch.value); return }
+        if (_confirmEveryTask.value && openMatch != null) { _pendingConfirmation.value = PendingAction("Allow Ultron to launch this app?\n${openMatch.value}", openMatch.value); return }
         if (_confirmEveryTask.value) {
             val anyTool = Regex("""\[TOOL:[^\]]+\]""").find(reply)
             if (anyTool != null) {
