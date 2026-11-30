@@ -1410,7 +1410,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 true to "Narrated web search"
             }
             TaskAction.ANALYZE_SCREEN -> {
-                var screenText = svc?.let { val c = it.readFullScreenText(2200); if (it.observeScreen().packageName == "com.pocketai.app" || c.length < 40) it.lastExternalScreenText else c }.orEmpty()
+                var screenText = svc?.let { val p2 = it.observeScreen().packageName; if (p2 == "com.pocketai.app") it.lastExternalScreenText else it.captureScreenOcr().ifBlank { it.readFullScreenText(2200) } }.orEmpty()
                 if (svc != null && svc.observeScreen().packageName != "com.pocketai.app" && screenText.length < 180) {
                     appendMessage("Tool", svc.pinchZoom(zoomIn = false))
                     delay(700L)
@@ -1421,7 +1421,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (qNum != null && svc != null && !Regex("""(?i)\b$qNum\b""").containsMatchIn(screenText)) {
                     for (dir in listOf("down", "down", "up", "up", "up")) {
                         svc.scroll(dir); delay(700L)
-                        val t = svc.readFullScreenText(2200).ifBlank { svc.captureScreenOcr() }
+                        val t = svc.captureScreenOcr().ifBlank { svc.readFullScreenText(2200) }
                         if (Regex("""(?i)\b$qNum\b""").containsMatchIn(t)) { screenText = t; break }
                     }
                 }

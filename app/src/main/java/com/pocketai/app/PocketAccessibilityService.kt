@@ -708,25 +708,33 @@ class PocketAccessibilityService : AccessibilityService() {
         return if (tab != null) tap(tab.id) else null
     }
 
-    private fun findDateDividerBounds(elements: List<UiElement>, widthPx: Int, dateFilter: String): Pair<Int, Int>? {
+    private fun findDateDividerBounds(widthPx: Int, dateFilter: String): Pair<Int, Int>? {
         if (dateFilter.isBlank()) return null
+        val root = rootInActiveWindow ?: return null
         val target = dateFilter.lowercase().trim()
-        val dividers = elements.filter { el ->
-            val l = el.displayLabel.trim().lowercase()
-            !el.isEditable && el.bounds.left > widthPx * 0.22 && el.bounds.right < widthPx * 0.78 &&
-                (l == "today" || l == "yesterday" || Regex("""\d{1,2}\s+[a-z]{3,9}\s+\d{2,4}|\d{1,2}/\d{1,2}/\d{2,4}""").containsMatchIn(l))
-        }.sortedBy { it.bounds.top }
-        val idx = dividers.indexOfFirst { it.displayLabel.lowercase().contains(target) }
+        val dateRe = Regex("""\d{1,2}\s+[a-z]{3,9}\s+\d{2,4}|\d{1,2}/\d{1,2}/\d{2,4}""")
+        val dividers = mutableListOf<Pair<String, Rect>>()
+        fun walk(n: AccessibilityNodeInfo) {
+            val l = (n.text ?: n.contentDescription ?: "").toString().trim().lowercase()
+            if (l.isNotEmpty() && !n.isEditable && (l == "today" || l == "yesterday" || dateRe.containsMatchIn(l))) {
+                val r = Rect(); n.getBoundsInScreen(r)
+                if (r.left > widthPx * 0.20 && r.right < widthPx * 0.80 && r.height() in 10..160) dividers.add(l to r)
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { walk(it) }
+        }
+        walk(root)
+        dividers.sortBy { it.second.top }
+        val idx = dividers.indexOfFirst { it.first.contains(target) }
         if (idx < 0) return null
-        val startY = dividers[idx].bounds.bottom
-        val endY = dividers.getOrNull(idx + 1)?.bounds?.top ?: Int.MAX_VALUE
+        val startY = dividers[idx].second.bottom
+        val endY = dividers.getOrNull(idx + 1)?.second?.top ?: Int.MAX_VALUE
         return startY to endY
     }
 
     fun findLinksInChat(dateFilter: String = "", keywordFilter: String = ""): List<UiElement> {
         val obs = observeScreen(150)
         val w = resources.displayMetrics.widthPixels
-        val range = findDateDividerBounds(obs.elements, w, dateFilter)
+        val range = findDateDividerBounds(w, dateFilter)
         if (dateFilter.isNotBlank() && range == null) return emptyList()
         val urlRegex = Regex("""(?i)(?:https?://|www\.|youtube\.com|youtu\.be|instagram\.com|view on instagram|github\.com|facebook\.com|twitter\.com|x\.com|reddit\.com|spotify\.com|wa\.me/)""")
         val matches = obs.elements
@@ -745,7 +753,7 @@ class PocketAccessibilityService : AccessibilityService() {
         val obs = observeScreen(140)
         val dm = resources.displayMetrics
         val w = dm.widthPixels
-        val range = findDateDividerBounds(obs.elements, w, dateFilter)
+        val range = findDateDividerBounds(w, dateFilter)
         val timeRe = Regex("""^\d{1,2}:\d{2}(\s?[aApP][mM])?$""")
         val skipLabels = setOf("unread messages", "today", "yesterday", "delivered", "read", "sent", "forwarded")
         val incoming = obs.elements
