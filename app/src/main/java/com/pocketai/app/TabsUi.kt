@@ -41,7 +41,7 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Stats & Telemetry", style = MaterialTheme.typography.titleLarge, color = accentColor)
 
-        Surface(color = Color(0x1EFFFFFF), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)), modifier = Modifier.fillMaxWidth()) {
+        Surface(color = Color(0x1EFFFFFF), shape = RoundedCornerShape(22.dp), border = BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("API Key Bar • ${cloudCfg.provider.label}", style = MaterialTheme.typography.titleSmall, color = accentColor)
@@ -77,7 +77,7 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
             }
         }
 
-        Surface(color = Color(0x1AFFFFFF), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
+        Surface(color = Color(0x1AFFFFFF), shape = RoundedCornerShape(22.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Execution Mix • $ramTemp", style = MaterialTheme.typography.titleSmall, color = accentColor)
                 UsageBarRow("Local GGUF", localN, total, Color(0xFF00E5FF))
@@ -86,7 +86,7 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
             }
         }
 
-        Surface(color = Color(0x1AFFFFFF), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
+        Surface(color = Color(0x1AFFFFFF), shape = RoundedCornerShape(22.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Cloud Provider Breakdown", style = MaterialTheme.typography.titleSmall, color = accentColor)
                 val cTot = cloudN.coerceAtLeast(1)
@@ -97,7 +97,7 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
         }
 
         if (events.isNotEmpty()) {
-            Surface(color = Color(0x1AFFFFFF), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
+            Surface(color = Color(0x1AFFFFFF), shape = RoundedCornerShape(22.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Recent Activity", style = MaterialTheme.typography.titleSmall, color = accentColor)
                     events.take(5).forEach { ev ->
@@ -111,7 +111,7 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
         val ctx = LocalContext.current
         val crashPrefs = remember { ctx.getSharedPreferences("pocketai_crash", android.content.Context.MODE_PRIVATE) }
         var crashText by remember { mutableStateOf(crashPrefs.getString("last_crash", "") ?: "") }
-        Surface(color = Color(0x1AFFFFFF), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
+        Surface(color = Color(0x1AFFFFFF), shape = RoundedCornerShape(22.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Crash Log", style = MaterialTheme.typography.titleSmall, color = accentColor)

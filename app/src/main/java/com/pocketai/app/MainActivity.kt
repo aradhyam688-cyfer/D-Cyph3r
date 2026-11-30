@@ -142,17 +142,20 @@ private fun GlassPillNavBar(activeTab: Int, accentColor: Color, borderColor: Col
                 Triple(3, Icons.Rounded.Info, "Updates")
             ).forEach { (idx, icon, lbl) ->
                 val sel = activeTab == idx
+                val pillBg by animateColorAsState(if (sel) accentColor.copy(alpha = 0.24f) else Color(0x12FFFFFF), tween(220), label = "nbg")
+                val iconTint by animateColorAsState(if (sel) accentColor else Color(0xFF9C9CA8), tween(220), label = "ntint")
+                val sc by animateFloatAsState(if (sel) 1.06f else 0.96f, spring(dampingRatio = 0.6f, stiffness = 420f), label = "nsc")
                 Surface(
-                    color = if (sel) accentColor.copy(alpha = 0.24f) else Color(0x12FFFFFF),
+                    color = pillBg,
                     border = if (sel) BorderStroke(1.dp, accentColor.copy(alpha = 0.65f)) else null,
                     shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.weight(1f).fillMaxHeight().padding(horizontal = 3.dp, vertical = 5.dp).clickable { onSelect(idx) }
+                    modifier = Modifier.weight(if (sel && labelMode == 0) 1.35f else 1f).fillMaxHeight().padding(horizontal = 3.dp, vertical = 5.dp).graphicsLayer { scaleX = sc; scaleY = sc }.clickable { onSelect(idx) }
                 ) {
-                    Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
-                        Icon(icon, contentDescription = lbl, tint = if (sel) accentColor else Color(0xFF9C9CA8), modifier = Modifier.size(18.dp))
+                    Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp).animateContentSize(spring(stiffness = 420f))) {
+                        Icon(icon, contentDescription = lbl, tint = iconTint, modifier = Modifier.size(18.dp))
                         if (labelMode == 1 || (labelMode == 0 && sel)) {
                             Spacer(Modifier.width(4.dp))
-                            Text(lbl, color = accentColor, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            Text(lbl, color = iconTint, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
                     }
                 }
@@ -651,18 +654,20 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
         Box(modifier = Modifier.size(220.dp).align(Alignment.BottomEnd).offset(x = 50.dp, y = (-80).dp).background(Brush.radialGradient(listOf(accentColor.copy(alpha = themeCfg.glowIntensity), Color.Transparent)), CircleShape))
 
         Column(modifier = Modifier.fillMaxSize().systemBarsPadding().padding(12.dp)) {
-            if (activeTab == 1) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) { ToolsManagerTab(vm, accentColor, dynBorder, onPickKbDoc = { kbPicker.launch(arrayOf("*/*")) }, onOpenVision = { showVisionDialog = true }, onSwitchToChat = { activeTab = 0 }) }
-                GlassPillNavBar(activeTab = activeTab, accentColor = accentColor, borderColor = dynBorder, labelMode = themeCfg.navLabelMode, onSelect = { activeTab = it })
-                return@Box
-            }
-            if (activeTab == 2) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) { DashboardTab(vm, accentColor, dynBorder) }
-                GlassPillNavBar(activeTab = activeTab, accentColor = accentColor, borderColor = dynBorder, labelMode = themeCfg.navLabelMode, onSelect = { activeTab = it })
-                return@Box
-            }
-            if (activeTab == 3) {
-                Column(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            AnimatedContent(
+                targetState = activeTab,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1
+                    (slideInHorizontally(tween(240)) { dir * it / 6 } + fadeIn(tween(220))) togetherWith
+                        (slideOutHorizontally(tween(180)) { -dir * it / 6 } + fadeOut(tween(160)))
+                },
+                label = "tab_anim"
+            ) { tabIdx ->
+                when (tabIdx) {
+                    1 -> Box(modifier = Modifier.fillMaxSize()) { ToolsManagerTab(vm, accentColor, dynBorder, onPickKbDoc = { kbPicker.launch(arrayOf("*/*")) }, onOpenVision = { showVisionDialog = true }, onSwitchToChat = { activeTab = 0 }) }
+                    2 -> Box(modifier = Modifier.fillMaxSize()) { DashboardTab(vm, accentColor, dynBorder) }
+                    3 -> Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Updates & Credits", style = MaterialTheme.typography.titleLarge, color = accentColor)
                     Surface(color = GlassFill, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -679,10 +684,8 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                             Text("• Offloaded Accessibility scans off main thread + added Ultra-Light/Balanced/Max presets\n• Upgraded Ultron metallic DSP voice + persistent settings\n• Added Mix (Hinglish + Punjabi + Hindi) voice & script normalizer\n• Added Call <contact> (WhatsApp or Phone), date-aware WhatsApp links, and incoming message summarizer\n• Added Live Web Facts, categorized /help, Auto Chat-Templates & Theme Colors\n• Added PDF Summary (on-screen & WhatsApp), online/offline topic summarise, & emoji typing", style = MaterialTheme.typography.bodySmall, color = Color(0xFFB5B5C2))
                         }
                     }
-                }
-                GlassPillNavBar(activeTab = activeTab, accentColor = accentColor, borderColor = dynBorder, labelMode = themeCfg.navLabelMode, onSelect = { activeTab = it })
-                return@Box
-            }
+                    }
+                    else -> Column(modifier = Modifier.fillMaxSize()) {
             val header = buildString {
                 append("$status • Mem:$memoryCount • ${if (fastAuto) "Fast" else "LLM"} • $ramTemp")
                 if (cloudCfg.apiKey.isNotBlank()) append(" • ${cloudCfg.provider.label}")
@@ -781,6 +784,9 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                     }
                 }) { Icon(if (isListening) Icons.Rounded.GraphicEq else Icons.Rounded.Mic, contentDescription = "Mic") }
                 FilledIconButton(enabled = !isGenerating && !isNavigating, onClick = { vm.sendMessage(input); input = "" }) { Icon(Icons.Rounded.Send, contentDescription = "Send") }
+            }
+            }
+                }
             }
             Spacer(Modifier.height(4.dp))
             GlassPillNavBar(activeTab = activeTab, accentColor = accentColor, borderColor = dynBorder, labelMode = themeCfg.navLabelMode, onSelect = { activeTab = it })
