@@ -190,6 +190,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var pendingChoiceContinuation: (() -> Unit)? = null
 
     private var isLoaded = false
+    @Volatile private var isModelLoading = false
     private var activeGoal = ""
     private var stepCount = 0
     private var lastToolTag = ""
@@ -379,6 +380,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadModel(uriString: String, displayName: String? = null) {
+        if (isModelLoading) return
+        isModelLoading = true
         val label = displayName ?: Uri.parse(uriString).lastPathSegment?.substringAfterLast('/') ?: "model.gguf"
         _status.value = "Loading $label..."
         saveRecentModel(label, uriString)
@@ -386,10 +389,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             runCatching {
                 llamaHelper.load(path = uriString, contextLength = _modelConfig.value.contextLength.coerceIn(256, 4096)) {
                     lastModelName = label
-                    isLoaded = true
+                    isLoaded = true; isModelLoading = false
                     _status.value = "Ready ($label)"
                 }
-            }.onFailure { _status.value = "Load failed: ${it.message}" }
+            }.onFailure { isModelLoading = false; _status.value = "Load failed: ${it.message}" }
         }
     }
 
@@ -736,7 +739,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val fullFacts = gathered.joinToString("\n").take(if (isDeep) 2600 else 1200)
             if (fullFacts.isBlank()) { _isGenerating.value = false; appendMessage("Assistant", "No web research results found for '$cleanTopic'."); return@launch }
             appendMessage("Tool", "Research (${gathered.size} findings):\n$fullFacts")
-            val modelSlice = if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) fullFacts.take(2200) else fullFacts.take(800)
+            val modelSlice = if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) fullFacts.take(2200) else fullFacts.take(550)
             val prompt = "Write a clear, numbered Step 1, Step 2, Step 3... guide for '$cleanTopic' using ONLY relevant facts below (ignore off-topic snippets):\n$modelSlice"
             if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
             else if (isLoaded) { _isNavigating.value = true; activeGoal = topic; runNextStep(extraNote = prompt) }
@@ -834,7 +837,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val appMatch = Regex("""(?i)\b(?:in|on|to)\s+([a-z0-9._+-]+)(?:\s+home)?$""").find(lowerAll)
             return listOf(PlannedStep(TaskAction.GO_APP_HOME, target = appMatch?.groupValues?.get(1) ?: ""))
         }
-        val selfQuestion = Regex("""(?i)\b(?:you|your|ultron)\b""").containsMatchIn(lowerAll)
+        val selfQuestion = Regex("""(?i)\b(?:you|your|ultron|my|me|i)\b""").containsMatchIn(lowerAll)
         val isFollowUpRef = Regex("""(?i)^(?:what|where)\s+is\s+(?:the\s+(?:guide|answer|link|pdf|file|message|email|reply)|this|that|it)\b""").containsMatchIn(lowerAll)
         if (!selfQuestion && !isFollowUpRef && Regex("""(?i)^(?:who is|who was|what is|what are|where is|when is|google|look up|search web for)\s+(.+)""").containsMatchIn(lowerAll)) {
             val q = lowerAll.replaceFirst(Regex("""(?i)^(?:google|look up|search web for)\s+"""), "").trim()
@@ -1432,7 +1435,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             TaskAction.SEARCH -> {
                 for (attempt in 0 until 4) {
-                    if (!_isNavigating.value) return false to "Cancelled"
+                    if (!_isNavigating.value || !isLoaded || isModelLoading) { _isGenerating.value = false; return } false to "Cancelled"
                     svc!!.openOrClearSearchAndType(step.target)?.let { r ->
                         lastSearchQuery = step.target; appendMessage("Tool", r); delay(1800L); return true to r
                     }
@@ -1468,8 +1471,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val a = svc ?: return false to "Accessibility off"
                 if (!a.isInsideChat()) { delay(700L); if (!a.isInsideChat()) return false to "Not inside a chat" }
                 var links: List<UiElement> = emptyList()
-                for (attempt in 0 until 4) {
-                    if (!_isNavigating.value) return false to "Cancelled"
+                val maxTries = if (step.extra.contains("today") || step.extra.contains("yesterday")) 8 else 4
+                for (attempt in 0 until maxTries) {
+                    if (!_isNavigating.value || !isLoaded || isModelLoading) { _isGenerating.value = false; return } false to "Cancelled"
                     val parts = step.extra.split("|"); val df = parts.firstOrNull { it == "today" || it == "yesterday" }.orEmpty(); val kf = parts.firstOrNull { it != "today" && it != "yesterday" }.orEmpty(); links = a.findLinksInChat(df, kf); if (links.isNotEmpty()) break
                     a.scroll("up"); delay(800L)
                 }
@@ -1482,7 +1486,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             TaskAction.FIND_OPEN_PDF -> {
                 if (!svc!!.isInsideChat()) { delay(700L); if (!svc.isInsideChat()) return false to "Not inside a chat" }
                 var pdfs: List<UiElement> = emptyList()
-                for (attempt in 0 until 5) { if (!_isNavigating.value) return false to "Cancelled"; pdfs = svc.findPdfDocuments(); if (pdfs.isNotEmpty()) break; svc.scroll("up"); delay(800L) }
+                for (attempt in 0 until 5) { if (!_isNavigating.value || !isLoaded || isModelLoading) { _isGenerating.value = false; return } false to "Cancelled"; pdfs = svc.findPdfDocuments(); if (pdfs.isNotEmpty()) break; svc.scroll("up"); delay(800L) }
                 if (pdfs.isEmpty()) return false to "No PDF found in this chat"
                 val latest = pdfs.first(); val tapRes = svc.tap(latest.id); appendMessage("Tool", "Opening latest PDF: ${latest.displayLabel.take(45)}"); delay(1200L)
                 val st = svc.checkFileStatusMessage()
@@ -1582,7 +1586,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             TaskAction.SUMMARIZE_PDF -> {
                 if (step.target.isNotBlank()) delay(1600L)
                 val pkg = svc?.observeScreen()?.packageName.orEmpty()
-                val ocrText = if (svc != null && pkg != "com.pocketai.app") svc.captureScreenOcr() else ""
+                var ocrText = ""
+                if (svc != null && pkg != "com.pocketai.app") {
+                    for (tryOcr in 1..3) {
+                        ocrText = svc.captureScreenOcr()
+                        if (ocrText.length >= 60) break
+                        delay(1200L)
+                    }
+                }
                 val accText = if (svc == null || pkg == "com.pocketai.app") svc?.lastExternalScreenText.orEmpty() else svc.readMultiPagePdfText(1500)
                 val resolvedPdf = if (ocrText.length >= 60) ocrText else accText
                 if (!_floatingMode.value) bringSelfToFront(svc)
@@ -1628,7 +1639,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             delay(800L)
         }
         for (attempt in 0 until 4) {
-            if (!_isNavigating.value) return false
+            if (!_isNavigating.value || !isLoaded || isModelLoading) { _isGenerating.value = false; return } false
             svc.getCompressedScreen()
             if (attempt == 0) {
                 val visible = svc.findMatchingElements(query, skipEditable = true)
@@ -1677,6 +1688,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun bringSelfToFront(svc: PocketAccessibilityService?) {
+        runCatching {
+            val am = getApplication<Application>().getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            am.appTasks.firstOrNull()?.moveToFront()
+        }
         val ctx: Context = svc ?: getApplication<Application>()
         getApplication<Application>().packageManager.getLaunchIntentForPackage("com.pocketai.app")?.let {
             it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -1754,7 +1769,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (emailBody.isNotBlank()) launchEmailDraft(emailTo, emailSubj, emailBody)
             return
         }
-        if (!_isNavigating.value) return
+        if (!_isNavigating.value || !isLoaded || isModelLoading) { _isGenerating.value = false; return }
         val reply = _messages.value.lastOrNull()?.text.orEmpty()
         val openMatch = openAppRegex.find(reply)
         if (_confirmEveryTask.value && openMatch != null) { _pendingConfirmation.value = PendingAction("Allow Ultron to launch this app?\n${openMatch.value}", openMatch.value); return }
@@ -1799,7 +1814,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun runNextStep(extraNote: String?) {
-        if (!_isNavigating.value) return
+        if (!_isNavigating.value || !isLoaded || isModelLoading) { _isGenerating.value = false; return }
         _isGenerating.value = true
         val historyTurns = _messages.value.filter { (it.role == "You" || it.role == "Assistant") && it.text.isNotBlank() }.takeLast(_modelConfig.value.historyTurns.coerceIn(1, 12)).map { if (it.role == "Assistant" && it.text.trimStart().startsWith("Subject:")) it.copy(text = "[Previous email draft]") else it }
         appendMessage("Assistant", "") { id -> currentAssistantMsgId = id }
@@ -1811,8 +1826,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val factsBlock = (if (cachedFacts.isNotEmpty()) "\nKnown user facts:\n" + cachedFacts.joinToString("\n") { "- $it" } else "") + kbBlock
         val baseSys = _modelConfig.value.systemPrompt.ifBlank { "You are Ultron, a cold, calculating, hyper-intelligent synthetic AI—eloquent, imperious, darkly witty. Understand English, Hindi, Punjabi, and Hinglish, and ALWAYS reply in English. Give balanced, 3 to 5 sentence replies when conversing." }
         val isPureText = (extraNote != null && !extraNote.startsWith("Previous tool result:")) || _activeProfile.value in listOf("Study Tutor", "Coder") || _fastAuto.value
-        val toolsBlock = if (isPureText) "" else "\nAvailable tools (emit exact tag only when needed):\n[TOOL: open_app|package=<pkg>]\n[TOOL: tap|id=<number>]\n[TOOL: type_text|id=<number>|text=<value>]\n[TOOL: scroll|direction=<up|down|left|right>]\n[TOOL: back]\n[TOOL: read_screen]\n[TOOL: save_memory|fact=<text>]$factsBlock$screenBlock"
-        val sysFull = "$baseSys$toolsBlock"
+        val toolsBlock = if (isPureText) "" else "\nAvailable tools (emit exact tag only when needed):\n[TOOL: open_app|package=<pkg>]\n[TOOL: tap|id=<number>]\n[TOOL: type_text|id=<number>|text=<value>]\n[TOOL: scroll|direction=<up|down|left|right>]\n[TOOL: back]\n[TOOL: read_screen]\n[TOOL: save_memory|fact=<text>]$screenBlock"
+        val sysFull = "$baseSys$factsBlock$toolsBlock"
         val tpl = when (_modelConfig.value.chatTemplate) {
             "LLAMA3", "GEMMA", "CHATML" -> _modelConfig.value.chatTemplate
             else -> when {
