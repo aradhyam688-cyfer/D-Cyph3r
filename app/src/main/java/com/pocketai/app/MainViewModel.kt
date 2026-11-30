@@ -1561,10 +1561,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!opened) return false to "Could not find chat for '${step.target}'"
                 delay(900L)
                 val msgs = svc.readIncomingMessages(step.extra)
-                getApplication<Application>().packageManager.getLaunchIntentForPackage("com.pocketai.app")?.let {
-                    it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                    getApplication<Application>().startActivity(it)
-                }
+                if (!_floatingMode.value) bringSelfToFront(svc)
                 if (msgs.isEmpty()) return false to "No incoming messages found from ${step.target}"
                 val joined = msgs.takeLast(8).joinToString("\n- ", prefix = "- ")
                 val prompt = "Reply with ONLY a concise 2-3 sentence summary in English (no You:/Goal: prefix) of these messages from ${step.target}:\n$joined"
@@ -1584,9 +1581,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val ocrText = if (svc != null && pkg != "com.pocketai.app") svc.captureScreenOcr() else ""
                 val accText = if (svc == null || pkg == "com.pocketai.app") svc?.lastExternalScreenText.orEmpty() else svc.readMultiPagePdfText(1500)
                 val resolvedPdf = if (ocrText.length >= 60) ocrText else accText
-                if (!_floatingMode.value) getApplication<Application>().packageManager.getLaunchIntentForPackage("com.pocketai.app")?.let { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT); getApplication<Application>().startActivity(it) }
+                if (!_floatingMode.value) bringSelfToFront(svc)
                 if (resolvedPdf.length < 30) return false to "Could not read text from this PDF"
-                val prompt = "Summarize this PDF clearly in 4-6 concise bullet points in English:\n${resolvedPdf.take(1400)}"
+                val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
+                val prompt = "Summarize this PDF clearly in 4-6 concise bullet points in English:\n${resolvedPdf.take(if (useCloud) 1400 else 650)}"
                 if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
                 else if (isLoaded) { _isNavigating.value = true; activeGoal = "Summarize PDF"; runNextStep(extraNote = prompt) }
                 else appendMessage("Assistant", resolvedPdf.lines().take(8).joinToString("\n"))
@@ -1604,9 +1602,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val body = if (svc == null || pkg == "com.pocketai.app") svc?.lastExternalScreenText.orEmpty()
                     else svc.readFullScreenText(2200).ifBlank { svc.captureScreenOcr() }
-                if (!_floatingMode.value) getApplication<Application>().packageManager.getLaunchIntentForPackage("com.pocketai.app")?.let { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT); getApplication<Application>().startActivity(it) }
+                if (!_floatingMode.value) bringSelfToFront(svc)
                 if (body.length < 40) return false to "Could not read email text on screen"
-                val prompt = "Summarize this email concisely (Sender, Subject, Key Points, Action Needed) in English:\n${body.take(1400)}"
+                val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
+                val prompt = "Summarize this email concisely (Sender, Subject, Key Points, Action Needed) in English:\n${body.take(if (useCloud) 1400 else 650)}"
                 if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
                 else if (isLoaded) { _isNavigating.value = true; activeGoal = "Summarize email"; runNextStep(extraNote = prompt) }
                 else appendMessage("Assistant", body.lines().take(8).joinToString("\n"))
@@ -1671,6 +1670,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             appendMessage("Tool", "Fetched live web data for: ${topic.take(40)}")
             "\nLive web data:\n$web\nInclude relevant facts/figures from this data.\n"
         } else ""
+    }
+
+    private fun bringSelfToFront(svc: PocketAccessibilityService?) {
+        val ctx: Context = svc ?: getApplication<Application>()
+        getApplication<Application>().packageManager.getLaunchIntentForPackage("com.pocketai.app")?.let {
+            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            runCatching { ctx.startActivity(it) }
+        }
     }
 
     private fun launchEmailDraft(to: String, subject: String, body: String) {
