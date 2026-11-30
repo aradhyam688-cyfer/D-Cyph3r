@@ -722,6 +722,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         _isGenerating.value = true
         viewModelScope.launch(Dispatchers.IO) {
+            try {
             appendMessage("Tool", "Researching '$topic' at device-safe pace...")
             val cleanTopic = topic.replace(Regex("""(?i)\b(?:on|how|to|setup|set|up|an|a|the|my|pc|that|can|make|making|all|and|for|itself|them|provide|me|about|collecting|create|handles|tasks|task)\b"""), " ").replace(Regex("""\s+"""), " ").trim().split(" ").take(12).joinToString(" ").ifBlank { topic }
             val isDeep = cleanTopic.split(Regex("""\s+""")).size >= 5 || Regex("""(?i)\b(?:pipeline|architecture|how to|guide|vs|compare|deep|explain|workflow|system)\b""").containsMatchIn(cleanTopic)
@@ -1037,7 +1038,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val trimmed = userText.trim()
         if (Regex("""(?i)^(?:show|list)\s+scheduled\s+messages?$""").matches(trimmed)) {
             val arr = runCatching { org.json.JSONArray(getApplication<Application>().getSharedPreferences("pocketai_sched", Context.MODE_PRIVATE).getString("items", "[]")) }.getOrNull()
-            val out = if (arr == null || arr.length() == 0) "No scheduled WhatsApp messages." else (0 until arr.length()).joinToString("\n") { i -> val o = arr.getJSONObject(i); "• To \${o.optString("person")} (\${java.text.SimpleDateFormat("EEE d MMM h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(o.optLong("at")))}): \${o.optString("msg")}" }
+            val out = if (arr == null || arr.length() == 0) "No scheduled WhatsApp messages." else (0 until arr.length()).joinToString("\n") { i -> val o = arr.getJSONObject(i); "• To ${o.optString("person")} (${java.text.SimpleDateFormat("EEE d MMM h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(o.optLong("at")))}): ${o.optString("msg")}" }
             appendMessage("Assistant", out); return
         }
         if (Regex("""(?i)^cancel\s+scheduled\s+messages?$""").matches(trimmed)) {
@@ -1046,7 +1047,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         Regex("""(?i)^schedule\s+(?:"([^"]+)"|this\s+message|message)\s+(?:to\s+send\s+)?to\s+([a-zA-Z0-9._-]+)\s+(?:for|on)\s+(.+?)(?:\s+(?:saying|:)\s*(.+))?$""").find(trimmed)?.let { sm ->
             val qMsg = sm.groupValues[1].ifBlank { sm.groupValues[4] }.ifBlank { _messages.value.lastOrNull { it.role == "Assistant" }?.text.orEmpty() }
-            if (qMsg.isBlank()) { appendMessage("Assistant", "What message should I schedule for \${sm.groupValues[2]}?"); return }
+            if (qMsg.isBlank()) { appendMessage("Assistant", "What message should I schedule for ${sm.groupValues[2]}?"); return }
             appendMessage("Assistant", scheduleWaMsg(sm.groupValues[2], qMsg.take(300), sm.groupValues[3])); return
         }
         if (trimmed.equals("help", ignoreCase = true) || trimmed.equals("/help", ignoreCase = true)) {
