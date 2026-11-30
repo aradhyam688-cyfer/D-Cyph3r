@@ -1527,9 +1527,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val dSet = setOf("today","yesterday","monday","tuesday","wednesday","thursday","friday","saturday","sunday"); val parts = step.extra.split("|").filter { it.isNotBlank() }; val df = parts.firstOrNull { it.lowercase() in dSet }.orEmpty(); val kf = parts.firstOrNull { it.lowercase() !in dSet }.orEmpty(); links = a.findLinksInChat(df, kf); if (links.isNotEmpty()) break
                     a.scroll("up"); delay(550L)
                 }
-                if (links.isEmpty() && kf.isNotBlank()) {
-                    a.searchInChat(kf); delay(1200L)
-                    links = a.findLinksInChat("", kf)
+                val kf2 = step.extra.split("|").firstOrNull { it.isNotBlank() && it.lowercase() !in setOf("today","yesterday","monday","tuesday","wednesday","thursday","friday","saturday","sunday") }.orEmpty()
+                if (links.isEmpty() && kf2.isNotBlank()) {
+                    a.searchInChat(kf2); delay(1200L)
+                    links = a.findLinksInChat("", kf2)
                 }
                 val kfOut = step.extra.split("|").firstOrNull { it.isNotBlank() && it.lowercase() !in setOf("today","yesterday","monday","tuesday","wednesday","thursday","friday","saturday","sunday") }.orEmpty()
                 if (links.isEmpty() && kfOut.isNotBlank()) { a.searchInChat(kfOut); delay(1200L); links = a.findLinksInChat("", kfOut) }
