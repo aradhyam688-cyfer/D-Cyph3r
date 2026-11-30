@@ -590,7 +590,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
             val cleanTxt = txt.lines().map { it.trim() }.filter { it.count { c -> c.isLetterOrDigit() && c.code < 128 } >= 3 }.joinToString("\n").ifBlank { txt }
             val cap = if (useCloud) 2400 else 1200
-            val prompt = if (Regex("""(?i)\b(summari[sz]e|summary)\b""").containsMatchIn(query)) "Extract the key facts from this document in 4-6 concise bullet points in English. State exact dates, names/counts, IDs/letter numbers, and purpose—never just say details are provided:\n${cleanTxt.take(cap)}" else "Answer '$query' concisely using this text (state exact dates, numbers, and names):\n${cleanTxt.take(cap)}"
+            val prompt = if (Regex("""(?i)\b(summari[sz]e|summary)\b""").containsMatchIn(query)) "Extract the key facts from this document in 4-6 concise bullet points in English. State ONLY clear, readable English/numeric facts (dates, names/counts, IDs/letter numbers, purpose). Completely ignore garbled OCR fragments or random symbols, and never just say details are provided:\n${cleanTxt.take(cap)}" else "Answer '$query' concisely using this text (state exact dates, numbers, and names):\n${cleanTxt.take(cap)}"
             if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) {
                 val cfg = _cloudConfig.value
                 onAnswer(runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, prompt) }.getOrDefault("Cloud error"))
@@ -1477,7 +1477,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 for (attempt in 0 until maxTries) {
                     if (!_isNavigating.value) return false to "Cancelled"
                     val dSet = setOf("today","yesterday","monday","tuesday","wednesday","thursday","friday","saturday","sunday"); val parts = step.extra.split("|").filter { it.isNotBlank() }; val df = parts.firstOrNull { it.lowercase() in dSet }.orEmpty(); val kf = parts.firstOrNull { it.lowercase() !in dSet }.orEmpty(); links = a.findLinksInChat(df, kf); if (links.isNotEmpty()) break
-                    a.scroll("up"); delay(800L)
+                    a.scroll("up"); delay(550L)
+                }
+                if (links.isEmpty() && kf.isNotBlank()) {
+                    a.searchInChat(kf); delay(1200L)
+                    links = a.findLinksInChat("", kf)
                 }
                 if (links.isEmpty()) return false to "No link found in this chat"
                 val latest = links.first()
@@ -1606,7 +1610,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (resolvedPdf.length < 45) return false to "PDF still loading or unreadable—try Float mode on the open PDF"
                 val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
                 val cleanPdf = resolvedPdf.lines().map { it.trim() }.filter { it.count { c -> c.isLetterOrDigit() && c.code < 128 } >= 3 }.joinToString("\n").ifBlank { resolvedPdf }
-                val prompt = "Extract the key facts from this document in 4-6 concise bullet points in English. State exact dates, names/counts, IDs/letter numbers, and purpose—never just say details are provided:\n${cleanPdf.take(if (useCloud) 2400 else 1200)}"
+                val prompt = "Extract the key facts from this document in 4-6 concise bullet points in English. State ONLY clear, readable English/numeric facts (dates, names/counts, IDs/letter numbers, purpose). Completely ignore garbled OCR fragments or random symbols, and never just say details are provided:\n${cleanPdf.take(if (useCloud) 2400 else 1200)}"
                 if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
                 else if (isLoaded) { _isNavigating.value = true; activeGoal = "Summarize PDF"; runNextStep(extraNote = prompt) }
                 else appendMessage("Assistant", resolvedPdf.lines().take(8).joinToString("\n"))

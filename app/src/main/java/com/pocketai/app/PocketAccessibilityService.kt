@@ -740,6 +740,19 @@ class PocketAccessibilityService : AccessibilityService() {
         return dividers[idx].second.bottom to (dividers.getOrNull(idx + 1)?.second?.top ?: Int.MAX_VALUE)
     }
 
+    fun searchInChat(keyword: String): Boolean {
+        val more = observeScreen(60).elements.firstOrNull {
+            it.displayLabel.contains("More options", true) || it.displayLabel.contains("Search", true)
+        } ?: return false
+        tap(more.id); Thread.sleep(500L)
+        if (!more.displayLabel.contains("Search", true)) {
+            val sr = observeScreen(60).elements.firstOrNull { it.displayLabel.equals("Search", true) } ?: return false
+            tap(sr.id); Thread.sleep(500L)
+        }
+        val box = observeScreen(60).elements.firstOrNull { it.isEditable } ?: return false
+        return typeInto(box.id, keyword)
+    }
+
     fun findLinksInChat(dateFilter: String = "", keywordFilter: String = ""): List<UiElement> {
         val obs = observeScreen(150)
         val w = resources.displayMetrics.widthPixels
@@ -749,7 +762,7 @@ class PocketAccessibilityService : AccessibilityService() {
         val matches = obs.elements
             .filter { el ->
                 val leftM = el.bounds.left; val rightM = w - el.bounds.right
-                val isIncoming = leftM < w * 0.28 && rightM > leftM + 10
+                val isIncoming = leftM < w * 0.28 && rightM > leftM + 10 && !el.displayLabel.trimStart().startsWith("You ", true)
                 !el.isEditable && isIncoming && urlRegex.containsMatchIn(el.displayLabel) &&
                     (range == null || (el.bounds.top >= range.first && el.bounds.bottom <= range.second))
             }
