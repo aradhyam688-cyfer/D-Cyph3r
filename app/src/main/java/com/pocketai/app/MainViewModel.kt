@@ -981,6 +981,54 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return steps
     }
 
+    fun checkDueScheduledMessages() {
+        val sp = getApplication<Application>().getSharedPreferences("pocketai_sched", Context.MODE_PRIVATE)
+        val arr = runCatching { org.json.JSONArray(sp.getString("items", "[]")) }.getOrNull() ?: return
+        val now = System.currentTimeMillis(); val keep = org.json.JSONArray()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (!o.optBoolean("sent") && o.optLong("at") <= now) {
+                val p = o.optString("person"); val m = o.optString("msg")
+                if (p.isNotBlank() && m.isNotBlank()) sendMessage("message $p $m")
+            } else keep.put(o)
+        }
+        sp.edit().putString("items", keep.toString()).apply()
+    }
+
+    private fun scheduleWaMsg(person: String, msg: String, whenStr: String): String {
+        val cal = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 9); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0) }
+        val lw = whenStr.lowercase()
+        val days = listOf("sunday","monday","tuesday","wednesday","thursday","friday","saturday")
+        val wd = days.firstOrNull { lw.contains(it) }
+        when {
+            lw.contains("tomorrow") -> cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+            wd != null -> {
+                var diff = (days.indexOf(wd) + 1 - cal.get(java.util.Calendar.DAY_OF_WEEK) + 7) % 7
+                if (diff == 0) diff = 7; cal.add(java.util.Calendar.DAY_OF_YEAR, diff)
+            }
+            else -> Regex("""(\d{1,2})\s+([a-z]{3,9})""").find(lw)?.let { m ->
+                val d = m.groupValues[1].toIntOrNull() ?: return@let
+                val mos = listOf("jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec")
+                val mo = mos.indexOfFirst { m.groupValues[2].startsWith(it) }
+                if (mo >= 0) { cal.set(java.util.Calendar.MONTH, mo); cal.set(java.util.Calendar.DAY_OF_MONTH, d); if (cal.timeInMillis < System.currentTimeMillis()) cal.add(java.util.Calendar.YEAR, 1) }
+            }
+        }
+        Regex("""(\d{1,2})(?::(\d{2}))?\s*(am|pm)?""").find(lw.substringAfter("at", ""))?.let { tm ->
+            var h = tm.groupValues[1].toIntOrNull() ?: 9; val mn = tm.groupValues[2].toIntOrNull() ?: 0; val ap = tm.groupValues[3]
+            if (ap == "pm" && h < 12) h += 12; if (ap == "am" && h == 12) h = 0
+            cal.set(java.util.Calendar.HOUR_OF_DAY, h); cal.set(java.util.Calendar.MINUTE, mn)
+        }
+        val ctx = getApplication<Application>(); val sp = ctx.getSharedPreferences("pocketai_sched", Context.MODE_PRIVATE)
+        val arr = runCatching { org.json.JSONArray(sp.getString("items", "[]")) }.getOrElse { org.json.JSONArray() }
+        arr.put(org.json.JSONObject().put("person", person).put("msg", msg).put("at", cal.timeInMillis).put("sent", false))
+        sp.edit().putString("items", arr.toString()).apply()
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+        val pi = android.app.PendingIntent.getBroadcast(ctx, arr.length() + 500, Intent(ctx, ScheduledMessageReceiver::class.java).putExtra("person", person).putExtra("message", msg), android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+        runCatching { am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi) }
+        val fmt = java.text.SimpleDateFormat("EEE, d MMM 'at' h:mm a", java.util.Locale.ENGLISH).format(cal.time)
+        return "Scheduled WhatsApp to $person for $fmt: \"$msg\""
+    }
+
     fun sendMessage(userText: String) {
         val trimmed = userText.trim()
         if (trimmed.equals("help", ignoreCase = true) || trimmed.equals("/help", ignoreCase = true)) {
@@ -1483,7 +1531,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     a.searchInChat(kf); delay(1200L)
                     links = a.findLinksInChat("", kf)
                 }
-                if (links.isEmpty() && kf.isNotBlank()) { a.searchInChat(kf); delay(1200L); links = a.findLinksInChat("", kf) }
+                val kfOut = step.extra.split("|").firstOrNull { it.isNotBlank() && it.lowercase() !in setOf("today","yesterday","monday","tuesday","wednesday","thursday","friday","saturday","sunday") }.orEmpty()
+                if (links.isEmpty() && kfOut.isNotBlank()) { a.searchInChat(kfOut); delay(1200L); links = a.findLinksInChat("", kfOut) }
                 if (links.isEmpty()) return false to "No link found in this chat"
                 val latest = links.first()
                 val res = a.tap(latest.id)

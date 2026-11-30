@@ -750,7 +750,7 @@ class PocketAccessibilityService : AccessibilityService() {
             tap(sr.id); Thread.sleep(500L)
         }
         val box = observeScreen(60).elements.firstOrNull { it.isEditable } ?: return false
-        return typeInto(box.id, keyword)
+        typeText(box.id, keyword); return true
     }
 
     fun findLinksInChat(dateFilter: String = "", keywordFilter: String = ""): List<UiElement> {
