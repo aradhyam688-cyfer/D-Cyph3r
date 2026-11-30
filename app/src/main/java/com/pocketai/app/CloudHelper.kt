@@ -14,7 +14,7 @@ enum class CloudProvider(val label: String, val defaultModel: String) {
 
 object CloudHelper {
     private val exhaustedKeys = java.util.Collections.synchronizedSet(mutableSetOf<String>())
-    fun parseKeys(raw: String): List<String> = raw.split(Regex("[,\n\r;]+")).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+    fun parseKeys(raw: String): List<String> = raw.split(Regex("[,\s;]+")).map { it.trim() }.filter { it.isNotBlank() }.distinct()
     fun keyStats(raw: String): Pair<Int, Int> {
         val all = parseKeys(raw); val rem = all.count { it !in exhaustedKeys }; return rem to all.size
     }

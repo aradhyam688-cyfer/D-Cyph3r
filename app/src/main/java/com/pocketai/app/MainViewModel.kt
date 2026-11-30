@@ -584,7 +584,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             if (txt.length < 25) { onAnswer("Could not read text from this PDF/screen."); return@launch }
-            val prompt = "Answer '$query' concisely using this PDF/screen text:\n${txt.take(1200)}"
+            val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
+            val prompt = "Answer '$query' concisely using this PDF/screen text:\n${txt.take(if (useCloud) 1200 else 650)}"
             if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) {
                 val cfg = _cloudConfig.value
                 onAnswer(runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, prompt) }.getOrDefault("Cloud error"))
@@ -602,7 +603,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 runCatching {
                     llamaHelper.stopPrediction(); delay(120L)
-                    llamaHelper.predict("<|im_start|>user\n$prompt<|im_end|>\n<|im_start|>assistant\n")
+                    val fPrompt = if (lastModelName.lowercase().contains("llama")) "<|begin_of_text|><|start_header_id|>user<|end_header_id|>\n\n$prompt<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n" else "<|im_start|>user\n$prompt<|im_end|>\n<|im_start|>assistant\n"
+                    llamaHelper.predict(fPrompt)
                     kotlinx.coroutines.withTimeoutOrNull(30000L) { doneSig.await() }
                 }
                 j.cancel()
@@ -734,7 +736,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val fullFacts = gathered.joinToString("\n").take(if (isDeep) 2600 else 1200)
             if (fullFacts.isBlank()) { _isGenerating.value = false; appendMessage("Assistant", "No web research results found for '$cleanTopic'."); return@launch }
             appendMessage("Tool", "Research (${gathered.size} findings):\n$fullFacts")
-            val modelSlice = if (_cloudConfig.value.apiKey.isNotBlank()) fullFacts.take(2200) else fullFacts.take(800)
+            val modelSlice = if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) fullFacts.take(2200) else fullFacts.take(800)
             val prompt = "Write a clear, numbered Step 1, Step 2, Step 3... guide for '$cleanTopic' using ONLY relevant facts below (ignore off-topic snippets):\n$modelSlice"
             if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
             else if (isLoaded) { _isNavigating.value = true; activeGoal = topic; runNextStep(extraNote = prompt) }
@@ -1421,7 +1423,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 if (screenText.isBlank()) return false to "No readable screen text captured yet—open the question screen first."
-                val qp = "Screen text from another app:\n$screenText\n\nUser request: ${step.target}\nSolve or explain clearly in English."
+                val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
+                val qp = "Screen text from another app:\n${screenText.take(if (useCloud) 1600 else 650)}\n\nUser request: ${step.target}\nSolve or explain clearly in English."
                 if (isLoaded) { _isNavigating.value = true; activeGoal = step.target; runNextStep(extraNote = qp) }
                 else if (_cloudConfig.value.apiKey.isNotBlank()) askCloudForHelp(qp)
                 else appendMessage("Tool", "Load a .gguf model or set a Cloud key to solve screen questions.")
@@ -1563,7 +1566,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val msgs = svc.readIncomingMessages(step.extra)
                 if (!_floatingMode.value) bringSelfToFront(svc)
                 if (msgs.isEmpty()) return false to "No incoming messages found from ${step.target}"
-                val joined = msgs.takeLast(8).joinToString("\n- ", prefix = "- ")
+                val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
+                val joined = msgs.takeLast(8).joinToString("\n- ", prefix = "- ").take(if (useCloud) 1400 else 650)
                 val prompt = "Reply with ONLY a concise 2-3 sentence summary in English (no You:/Goal: prefix) of these messages from ${step.target}:\n$joined"
                 if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) {
                     askCloudForHelp(prompt)

@@ -198,7 +198,7 @@ object NeuralVoiceEngine {
             val mp = android.media.MediaPlayer().apply {
                 activePlayer = this
                 setDataSource(out.absolutePath); prepare(); start()
-                setOnCompletionListener { it.release() }
+                setOnCompletionListener { runCatching { it.release() }; if (activePlayer === it) activePlayer = null }
             }
             lastError = null; true
         } catch (t: Throwable) {

@@ -511,7 +511,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                             FilterChip(selected = selProvider == p, onClick = { selProvider = p; modelText = p.defaultModel }, label = { Text(p.label) })
                         }
                     }
-                    OutlinedTextField(value = keyText, onValueChange = { keyText = it }, label = { Text("${selProvider.label} API Key") }, singleLine = true)
+                    OutlinedTextField(value = keyText, onValueChange = { keyText = it }, label = { Text("${selProvider.label} API Key(s)") }, maxLines = 3)
                     OutlinedTextField(value = modelText, onValueChange = { modelText = it }, label = { Text("Model ID") }, singleLine = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = autoHelp, onCheckedChange = { autoHelp = it })
