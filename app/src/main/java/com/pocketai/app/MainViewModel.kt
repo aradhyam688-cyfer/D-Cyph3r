@@ -939,12 +939,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-        if (steps.isEmpty() && !Regex("""(?i)^(?:/?summari[sz]e|/?research|how\s+to|what\s+is|explain)\b""").containsMatchIn(lowerAll)) {
+        val isQuestionOrAdvice = lowerAll.endsWith("?") || Regex("""(?i)^(?:/?summari[sz]e|/?research|how\s+(?:to|do|can|is)|what\s+(?:is|are)|which\s+|who\s+|why\s+|when\s+|where\s+|is\s+there\b|are\s+there\b|can\s+(?:i|we|an)\b|do\s+(?:you|we)\b|does\s+|explain\b|tell\s+me\b|give\s+me\b|suggest\b|recommend\b)""").containsMatchIn(lowerAll)
+        if (steps.isEmpty() && !isQuestionOrAdvice) {
             val words = lowerAll.split(Regex("""\s+""")).filter { it.isNotBlank() }
             val stop = setOf("the","a","an","to","in","on","at","for","of","and","then","with","from","by","me","my","is","it","last","latest","open","send","sent","link","pdf","document","whatsapp","youtube","search","call","message","summarise","please")
             val contentWords = words.filter { it !in stop }
             when {
-                lowerAll.contains("youtube") && (lowerAll.contains("shorts") || lowerAll.contains("doomscroll")) ->
+                (lowerAll.contains("doomscroll") || (lowerAll.contains("youtube") && lowerAll.contains("shorts") && Regex("""\b(open|watch|scroll|play|start)\b""").containsMatchIn(lowerAll) && !Regex("""\b(creat\w*|edit\w*|pipeline|pc|app)\b""").containsMatchIn(lowerAll))) ->
                     return listOf(PlannedStep(TaskAction.OPEN_APP, "YouTube"), PlannedStep(TaskAction.DOOMSCROLL))
                 lowerAll.contains("youtube") && contentWords.isNotEmpty() ->
                     return listOf(PlannedStep(TaskAction.OPEN_APP, "YouTube"), PlannedStep(TaskAction.SEARCH, contentWords.joinToString(" ")))
