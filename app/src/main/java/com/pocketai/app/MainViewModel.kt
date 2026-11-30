@@ -763,7 +763,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
         scriptMap.forEach { (k, v) -> t = t.replace(k, " $v ") }
         t = t
-            .replace(Regex("""(?i)\b(?:thing|thnk|thk)\s+(?=and\s+(?:message|msg|send|email)|message|msg)\b"""), "think ")
+            .replace(Regex("""(?i)\b(?:thing|thnk|thk|thinka|thnka)\s+(?=and\s+(?:message|msg|send|email)|message|msg)\b"""), "think ")
             .replace(Regex("""(?i)\b(?:messge|mesage|massege|messaage)\b"""), "message")
             .replace(Regex("""(?i)\b(?:watsapp|whatsap|whtsapp)\b"""), "whatsapp")
             .replace(Regex("""(?i)\b(?:youtbe|utube|yutube)\b"""), "youtube")
@@ -1321,7 +1321,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     private suspend fun runSingleStep(svc: PocketAccessibilityService?, step: PlannedStep): Pair<Boolean, String> {
         return when (step.action) {
-            TaskAction.OPEN_APP -> true to "Opened"
+            TaskAction.OPEN_APP -> {
+                val res = ToolRegistry.executeIfPresent(getApplication(), "[TOOL: open_app|package=${step.target}]") ?: "App not found: ${step.target}"
+                appendMessage("Tool", res)
+                if (res.startsWith("App not found") || res.startsWith("Cannot launch")) false to res
+                else { delay(1100L); true to res }
+            }
             TaskAction.FLASHLIGHT -> {
                 val cm = getApplication<Application>().getSystemService(Context.CAMERA_SERVICE) as CameraManager
                 val id = cm.cameraIdList.firstOrNull() ?: return false to "No camera flash"

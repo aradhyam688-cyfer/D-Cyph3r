@@ -21,7 +21,12 @@ import androidx.compose.ui.unit.dp
 fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
     val events by vm.usageEvents.collectAsState()
     val ramTemp by vm.ramTemp.collectAsState()
+    val cloudCfg by vm.cloudConfig.collectAsState()
+    var keyTick by remember { mutableStateOf(0) }
+    val (remKeys, totKeys) = remember(cloudCfg.apiKey, keyTick) { CloudHelper.keyStats(cloudCfg.apiKey) }
+    val keyItems = remember(cloudCfg.apiKey, keyTick) { CloudHelper.keyListWithStatus(cloudCfg.apiKey) }
     val total = events.size.coerceAtLeast(1)
+    val okRate = if (events.isEmpty()) 100 else (events.count { it.success } * 100 / events.size)
     val localN = events.count { it.source == "Local" }
     val fastN = events.count { it.source == "Fast" }
     val geminiN = events.count { it.source == "Gemini" }
@@ -31,35 +36,82 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
     val avgMs = events.filter { it.durationMs > 0 }.map { it.durationMs }.average().let { if (it.isNaN()) 0L else it.toLong() }
 
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Analytics Dashboard", style = MaterialTheme.typography.titleLarge, color = accentColor)
+        Text("Stats & Telemetry", style = MaterialTheme.typography.titleLarge, color = accentColor)
+
+        Surface(color = Color(0x1EFFFFFF), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("API Key Bar • ${cloudCfg.provider.label}", style = MaterialTheme.typography.titleSmall, color = accentColor)
+                    Surface(color = (if (remKeys > 0) Color(0xFF4ADE80) else Color(0xFFFF5252)).copy(alpha = 0.18f), shape = RoundedCornerShape(12.dp)) {
+                        Text(if (totKeys == 0) "No Keys" else "$remKeys/$totKeys Remaining", modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = if (remKeys > 0) Color(0xFF4ADE80) else Color(0xFFFF5252))
+                    }
+                }
+                Text("Model: ${cloudCfg.model} • Add comma-separated keys in API for auto-rotation", style = MaterialTheme.typography.labelSmall, color = Color(0xFF9C9CA8))
+                if (keyItems.isNotEmpty()) {
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        keyItems.forEachIndexed { i, (k, ok) ->
+                            val masked = "Key ${i + 1} (••${k.takeLast(4)})"
+                            Surface(color = Color(0x16FFFFFF), shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, if (ok) Color(0xFF4ADE80) else Color(0xFFFF5252))) {
+                                Text(if (ok) "● $masked" else "✕ $masked", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = if (ok) Color(0xFFD1FAE5) else Color(0xFFFCA5A5))
+                            }
+                        }
+                    }
+                    if (remKeys < totKeys) {
+                        TextButton(onClick = { CloudHelper.resetExhaustedKeys(); keyTick++ }, contentPadding = PaddingValues(0.dp)) { Text("Reset Exhausted Keys", color = accentColor) }
+                    }
+                }
+            }
+        }
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Runs" to "${events.size}", "Success" to "$okRate%", "Avg Speed" to "${avgMs}ms").forEach { (lbl, v) ->
+                Surface(color = Color(0x1AFFFFFF), shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(v, style = MaterialTheme.typography.titleMedium, color = accentColor)
+                        Text(lbl, style = MaterialTheme.typography.labelSmall, color = Color(0xFFB5B5C2))
+                    }
+                }
+            }
+        }
+
         Surface(color = Color(0x1AFFFFFF), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Local vs Cloud Usage (${events.size} runs)", style = MaterialTheme.typography.titleMedium, color = accentColor)
+                Text("Execution Mix • $ramTemp", style = MaterialTheme.typography.titleSmall, color = accentColor)
                 UsageBarRow("Local GGUF", localN, total, Color(0xFF00E5FF))
                 UsageBarRow("Fast Automation", fastN, total, accentColor)
                 UsageBarRow("Cloud AI (All)", cloudN, total, Color(0xFFA855F7))
-                Text("Avg Latency: ${avgMs}ms • $ramTemp", style = MaterialTheme.typography.bodySmall, color = Color(0xFFB5B5C2))
             }
         }
+
         Surface(color = Color(0x1AFFFFFF), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Cloud Provider Breakdown", style = MaterialTheme.typography.titleMedium, color = accentColor)
+                Text("Cloud Provider Breakdown", style = MaterialTheme.typography.titleSmall, color = accentColor)
                 val cTot = cloudN.coerceAtLeast(1)
                 UsageBarRow("Gemini", geminiN, cTot, Color(0xFF4285F4))
                 UsageBarRow("ChatGPT", gptN, cTot, Color(0xFF10B981))
                 UsageBarRow("Claude", claudeN, cTot, Color(0xFFFFB300))
-                val topCloud = listOf("Gemini" to geminiN, "ChatGPT" to gptN, "Claude" to claudeN).maxByOrNull { it.second }
-                if (cloudN > 0 && topCloud != null) Text("Most used Cloud: ${topCloud.first} (${topCloud.second})", style = MaterialTheme.typography.bodySmall, color = Color.White)
             }
         }
-                OutlinedButton(onClick = { vm.clearUsageStats() }, modifier = Modifier.fillMaxWidth()) { Text("Reset Analytics") }
+
+        if (events.isNotEmpty()) {
+            Surface(color = Color(0x1AFFFFFF), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Recent Activity", style = MaterialTheme.typography.titleSmall, color = accentColor)
+                    events.take(5).forEach { ev ->
+                        Text("${if (ev.success) "✓" else "✕"} [${ev.source}] ${ev.command.ifBlank { "task" }.take(38)} (${ev.durationMs}ms)", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD0D0DC))
+                    }
+                }
+            }
+        }
+
+        OutlinedButton(onClick = { vm.clearUsageStats() }, modifier = Modifier.fillMaxWidth()) { Text("Reset Analytics") }
         val ctx = LocalContext.current
         val crashPrefs = remember { ctx.getSharedPreferences("pocketai_crash", android.content.Context.MODE_PRIVATE) }
         var crashText by remember { mutableStateOf(crashPrefs.getString("last_crash", "") ?: "") }
         Surface(color = Color(0x1AFFFFFF), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Crash Log", style = MaterialTheme.typography.titleMedium, color = accentColor)
+                    Text("Crash Log", style = MaterialTheme.typography.titleSmall, color = accentColor)
                     if (crashText.isNotBlank()) TextButton(onClick = { crashPrefs.edit().remove("last_crash").apply(); crashText = "" }) { Text("Clear") }
                 }
                 Text(if (crashText.isBlank()) "No crashes recorded." else crashText.take(700), style = MaterialTheme.typography.bodySmall, color = Color(0xFFB5B5C2))

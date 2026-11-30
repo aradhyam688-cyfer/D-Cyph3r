@@ -13,6 +13,13 @@ enum class CloudProvider(val label: String, val defaultModel: String) {
 }
 
 object CloudHelper {
+    private val exhaustedKeys = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    fun parseKeys(raw: String): List<String> = raw.split(Regex("[,\n\r;]+")).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+    fun keyStats(raw: String): Pair<Int, Int> {
+        val all = parseKeys(raw); val rem = all.count { it !in exhaustedKeys }; return rem to all.size
+    }
+    fun keyListWithStatus(raw: String): List<Pair<String, Boolean>> = parseKeys(raw).map { it to (it !in exhaustedKeys) }
+    fun resetExhaustedKeys() { exhaustedKeys.clear() }
 
     fun fetchDeepResearchPages(query: String, maxPages: Int = 4): List<Pair<String, String>> {
         val out = mutableListOf<Pair<String, String>>()
@@ -117,17 +124,27 @@ object CloudHelper {
     }
 
     fun ask(provider: CloudProvider, apiKey: String, model: String, prompt: String): String {
-        if (apiKey.isBlank()) return "Cloud Help: No API key set. Tap API to add one."
+        val keys = parseKeys(apiKey)
+        if (keys.isEmpty()) return "Cloud Help: No API key set. Tap API to add one."
         val chosenModel = model.ifBlank { provider.defaultModel }
-        return try {
-            when (provider) {
-                CloudProvider.GEMINI -> callGemini(apiKey.trim(), chosenModel, prompt)
-                CloudProvider.OPENAI -> callOpenAI(apiKey.trim(), chosenModel, prompt)
-                CloudProvider.CLAUDE -> callClaude(apiKey.trim(), chosenModel, prompt)
+        val active = keys.filter { it !in exhaustedKeys }.ifEmpty { exhaustedKeys.clear(); keys }
+        var lastErr = "Unknown error"
+        for (k in active) {
+            try {
+                return when (provider) {
+                    CloudProvider.GEMINI -> callGemini(k, chosenModel, prompt)
+                    CloudProvider.OPENAI -> callOpenAI(k, chosenModel, prompt)
+                    CloudProvider.CLAUDE -> callClaude(k, chosenModel, prompt)
+                }
+            } catch (e: Exception) {
+                lastErr = e.message ?: "Error"
+                if (lastErr.contains("429") || lastErr.contains("quota", true) || lastErr.contains("RESOURCE_EXHAUSTED", true)) {
+                    exhaustedKeys.add(k); continue
+                }
+                return "Cloud error (${provider.label}):$lastErr"
             }
-        } catch (e: Exception) {
-            "Cloud error (${provider.label}):${e.message}"
         }
+        return "Cloud error (${provider.label}): All keys exhausted ($lastErr)"
     }
 
     private fun callGemini(key: String, model: String, prompt: String): String {
