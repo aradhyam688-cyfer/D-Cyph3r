@@ -81,7 +81,11 @@ class MainActivity : ComponentActivity() {
         val sharedMime = intent?.type.orEmpty()
         val openPal = intent?.getBooleanExtra("open_palette", false) == true
         setContent {
-            MaterialTheme(colorScheme = GlassColors) {
+            val rootVm: MainViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+            val rootTc by rootVm.themeConfig.collectAsState()
+            val rootAcc = Color(rootTc.accentHex)
+            LaunchedEffect(Unit) { rootVm.checkDueScheduledMessages() }
+            MaterialTheme(colorScheme = GlassColors.copy(primary = rootAcc, secondary = rootAcc, secondaryContainer = rootAcc.copy(alpha = 0.22f), onSecondaryContainer = rootAcc)) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     var showCrash by remember { mutableStateOf(crash) }
                     if (showCrash != null) {
@@ -94,7 +98,7 @@ class MainActivity : ComponentActivity() {
                             LazyColumn { item { Text(showCrash ?: "") } }
                         }
                     } else {
-                        PocketAIScreen(sharedText = shared, initialStream = sharedStream, initialMime = sharedMime, openPal = openPal)
+                        PocketAIScreen(sharedText = shared, initialStream = sharedStream, initialMime = sharedMime, openPal = openPal, vm = rootVm)
                     }
                 }
             }

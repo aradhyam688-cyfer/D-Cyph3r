@@ -1483,6 +1483,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     a.searchInChat(kf); delay(1200L)
                     links = a.findLinksInChat("", kf)
                 }
+                if (links.isEmpty() && kf.isNotBlank()) { a.searchInChat(kf); delay(1200L); links = a.findLinksInChat("", kf) }
                 if (links.isEmpty()) return false to "No link found in this chat"
                 val latest = links.first()
                 val res = a.tap(latest.id)

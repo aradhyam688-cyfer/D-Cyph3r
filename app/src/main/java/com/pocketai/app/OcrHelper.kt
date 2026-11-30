@@ -7,6 +7,7 @@ import android.net.Uri
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -22,6 +23,13 @@ object OcrHelper {
             .addOnFailureListener(cbExec) { latch.countDown() }
         latch.await(8, TimeUnit.SECONDS)
         runCatching { recognizer.close() }
+        if (result.length < 40 || result.count { it.code > 127 } > 0) {
+            val l2 = CountDownLatch(1); var r2 = ""
+            val rec2 = TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
+            rec2.process(InputImage.fromBitmap(bitmap, 0)).addOnSuccessListener(cbExec) { r2 = it.text.trim(); l2.countDown() }.addOnFailureListener(cbExec) { l2.countDown() }
+            l2.await(8, TimeUnit.SECONDS); runCatching { rec2.close() }
+            if (r2.length > result.length) result = r2
+        }
         return result
     }
 
