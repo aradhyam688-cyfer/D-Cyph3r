@@ -1815,19 +1815,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "LLAMA3" -> {
                 sb.append("<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\n$sysFull<|eot_id|>")
                 if (extraNote == null) { for (msg in historyTurns) sb.append("<|start_header_id|>${if (msg.role == "You") "user" else "assistant"}<|end_header_id|>\n\n${msg.text}<|eot_id|>") }
-                else sb.append("<|start_header_id|>user<|end_header_id|>\n\n${buildRecentContext(4, 180)}\nGoal: $activeGoal\n$extraNote<|eot_id|>")
+                else sb.append("<|start_header_id|>user<|end_header_id|>\n\n${if (extraNote.startsWith("Previous tool result:")) buildRecentContext(4, 180) else ""}\nGoal: $activeGoal\n$extraNote<|eot_id|>")
                 sb.append("<|start_header_id|>assistant<|end_header_id|>\n\n")
             }
             "GEMMA" -> {
                 sb.append("<start_of_turn>user\nSystem: $sysFull\n")
                 if (extraNote == null) { for (msg in historyTurns) sb.append("${if (msg.role == "You") "<start_of_turn>user" else "<start_of_turn>model"}\n${msg.text}<end_of_turn>\n") }
-                else sb.append("${buildRecentContext(4, 180)}\nGoal: $activeGoal\n$extraNote<end_of_turn>\n")
+                else sb.append("${if (extraNote.startsWith("Previous tool result:")) buildRecentContext(4, 180) else ""}\nGoal: $activeGoal\n$extraNote<end_of_turn>\n")
                 sb.append("<start_of_turn>model\n")
             }
             else -> {
                 sb.append("<|im_start|>system\n$sysFull<|im_end|>\n")
                 if (extraNote == null) { for (msg in historyTurns) sb.append("<|im_start|>${if (msg.role == "You") "user" else "assistant"}\n${msg.text}<|im_end|>\n") }
-                else sb.append("<|im_start|>user\n${buildRecentContext(4, 180)}\nGoal: $activeGoal\n$extraNote<|im_end|>\n")
+                else sb.append("<|im_start|>user\n${if (extraNote.startsWith("Previous tool result:")) buildRecentContext(4, 180) else ""}\nGoal: $activeGoal\n$extraNote<|im_end|>\n")
                 sb.append("<|im_start|>assistant\n")
             }
         }
