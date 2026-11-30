@@ -1,5 +1,10 @@
 package com.pocketai.app
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
