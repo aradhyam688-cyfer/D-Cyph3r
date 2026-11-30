@@ -69,18 +69,19 @@ object CloudHelper {
                 inputStream.bufferedReader().use { it.readText() }
             }
             val out = linkedSetOf<String>()
+            val fluffRe = Regex("""(?i)\b(?:in this video|this video (?:covers|shows|explains)|this tutorial will|watch (?:until|till) the end|subscribe to|like and share)\b""")
 
             // 0. DuckDuckGo HTML snippets
             val ddgH = runCatching { httpGet("https://html.duckduckgo.com/html/?q=" + Uri.encode(cleanQ)) }.getOrDefault("")
             Regex("""class="result__snippet"[^>]*>(.*?)</a>""", RegexOption.DOT_MATCHES_ALL).findAll(ddgH)
                 .map { it.groupValues[1].replace(Regex("<[^>]+>"), "").replace("&amp;", "&").replace("&#x27;", "'").trim() }
-                .filter { it.length > 25 }.take(4).forEach { out.add("- $it") }
+                .filter { it.length > 25 && !fluffRe.containsMatchIn(it) }.take(4).forEach { out.add("- $it") }
 
             // 1. Bing HTML snippets (great for tutorials & general web)
             val bingHtml = runCatching { httpGet("https://www.bing.com/search?q=" + Uri.encode(cleanQ)) }.getOrDefault("")
             Regex("""<li class="b_algo".*?<p[^>]*>(.*?)</p>""", RegexOption.DOT_MATCHES_ALL).findAll(bingHtml)
                 .map { it.groupValues[1].replace(Regex("<[^>]+>"), "").replace("&amp;", "&").replace("&#039;", "'").replace("&quot;", "\"").trim() }
-                .filter { it.length > 25 }.take(4).forEach { out.add("- $it") }
+                .filter { it.length > 25 && !fluffRe.containsMatchIn(it) }.take(4).forEach { out.add("- $it") }
 
             // 2. DuckDuckGo Instant Answer JSON
             if (out.size < 3) {
