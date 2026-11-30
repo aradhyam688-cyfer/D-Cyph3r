@@ -12,13 +12,14 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 object OcrHelper {
+    private val cbExec = java.util.concurrent.Executors.newSingleThreadExecutor()
     fun extractText(bitmap: Bitmap): String {
         val latch = CountDownLatch(1)
         var result = ""
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         recognizer.process(InputImage.fromBitmap(bitmap, 0))
-            .addOnSuccessListener { visionText -> result = visionText.text.trim(); latch.countDown() }
-            .addOnFailureListener { latch.countDown() }
+            .addOnSuccessListener(cbExec) { visionText -> result = visionText.text.trim(); latch.countDown() }
+            .addOnFailureListener(cbExec) { latch.countDown() }
         latch.await(8, TimeUnit.SECONDS)
         runCatching { recognizer.close() }
         return result

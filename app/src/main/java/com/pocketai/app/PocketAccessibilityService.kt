@@ -826,12 +826,24 @@ class PocketAccessibilityService : AccessibilityService() {
         return null
     }
 
+    private val ocrExec = java.util.concurrent.Executors.newSingleThreadExecutor()
+    @Volatile private var lastShotMs = 0L
+
     fun captureScreenOcr(): String {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return ""
+        val waitMs = 1150L - (System.currentTimeMillis() - lastShotMs)
+        if (waitMs > 0) runCatching { Thread.sleep(waitMs) }
+        val wasVis = floatOverlayView?.visibility == View.VISIBLE
+        if (wasVis) {
+            Handler(Looper.getMainLooper()).post { floatOverlayView?.visibility = View.GONE }
+            runCatching { Thread.sleep(130L) }
+        }
         val latch = java.util.concurrent.CountDownLatch(1)
         var text = ""
-        takeScreenshot(android.view.Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+        lastShotMs = System.currentTimeMillis()
+        takeScreenshot(android.view.Display.DEFAULT_DISPLAY, ocrExec, object : TakeScreenshotCallback {
             override fun onSuccess(sr: ScreenshotResult) {
+                if (wasVis) Handler(Looper.getMainLooper()).post { floatOverlayView?.visibility = View.VISIBLE }
                 runCatching {
                     val bmp = android.graphics.Bitmap.wrapHardwareBuffer(sr.hardwareBuffer, sr.colorSpace)
                         ?.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
@@ -840,9 +852,12 @@ class PocketAccessibilityService : AccessibilityService() {
                 }
                 latch.countDown()
             }
-            override fun onFailure(errorCode: Int) { latch.countDown() }
+            override fun onFailure(errorCode: Int) {
+                if (wasVis) Handler(Looper.getMainLooper()).post { floatOverlayView?.visibility = View.VISIBLE }
+                latch.countDown()
+            }
         })
-        latch.await(6, java.util.concurrent.TimeUnit.SECONDS)
+        latch.await(9, java.util.concurrent.TimeUnit.SECONDS)
         return text
     }
 
