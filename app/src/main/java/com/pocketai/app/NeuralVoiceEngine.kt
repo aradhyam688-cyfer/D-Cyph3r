@@ -64,7 +64,7 @@ object NeuralVoiceEngine {
         TarArchiveInputStream(BZip2CompressorInputStream(BufferedInputStream(tmp.inputStream()))).use { tis ->
             var e = tis.nextEntry
             while (e != null) {
-                val outFile = File(root, e.name)
+                val outFile = File(root, e.name); if (!outFile.canonicalPath.startsWith(root.canonicalPath + File.separator)) { e = tis.nextEntry; continue }
                 if (e.isDirectory) outFile.mkdirs() else {
                     outFile.parentFile?.mkdirs()
                     FileOutputStream(outFile).use { tis.copyTo(it) }
@@ -172,7 +172,7 @@ object NeuralVoiceEngine {
             var e = tis.nextEntry
             while (e != null) {
                 if (e.name.contains('/')) extractedRoot = e.name.substringBefore('/')
-                val outFile = File(root, e.name)
+                val outFile = File(root, e.name); if (!outFile.canonicalPath.startsWith(root.canonicalPath + File.separator)) { e = tis.nextEntry; continue }
                 if (e.isDirectory) outFile.mkdirs() else { outFile.parentFile?.mkdirs(); FileOutputStream(outFile).use { tis.copyTo(it) } }
                 e = tis.nextEntry
             }

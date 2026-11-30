@@ -27,7 +27,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 
 class PocketAccessibilityService : AccessibilityService() {
 
-    private val nodeMap = mutableMapOf<Int, Pair<String, AccessibilityNodeInfo>>()
+    private val nodeMap = java.util.concurrent.ConcurrentHashMap<Int, Pair<String, AccessibilityNodeInfo>>()
     private var overlayView: View? = null
     @Volatile var lastExternalScreenText: String = ""
         private set
@@ -159,7 +159,7 @@ class PocketAccessibilityService : AccessibilityService() {
                             }
                             Handler(Looper.getMainLooper()).postDelayed({
                                 if (wrap.visibility != View.VISIBLE) { wrap.visibility = View.VISIBLE; ansView.text = "Thinking..." }
-                            }, 1800L)
+                            }, 10000L)
                         }, 250L)
                     }
                 }
@@ -317,8 +317,8 @@ class PocketAccessibilityService : AccessibilityService() {
         val hasBackArrow = labels.any { it == "navigate up" || it == "back" }
         return when {
             p.contains("whatsapp") -> {
-                val hasBottomInput = obs.elements.any { it.isEditable && it.bounds.bottom > 1000 }
-                val hasTopSearch = obs.elements.any { it.isEditable && it.bounds.top < 450 }
+                val h = resources.displayMetrics.heightPixels; val hasBottomInput = obs.elements.any { it.isEditable && it.bounds.bottom > h * 0.45f }
+                val hasTopSearch = obs.elements.any { it.isEditable && it.bounds.top < h * 0.25f }
                 !hasBottomInput && !hasTopSearch && !hasBackArrow
             }
             p.contains("youtube") -> {
@@ -496,7 +496,7 @@ class PocketAccessibilityService : AccessibilityService() {
     }
 
     private fun clickNodeOrGesture(node: AccessibilityNodeInfo): Boolean {
-        if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+        runCatching { node.refresh() }; if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
         var cur = node.parent
         repeat(4) {
             if (cur != null) {
@@ -696,14 +696,14 @@ class PocketAccessibilityService : AccessibilityService() {
 
     fun findTopEditableId(): Int? {
         val obs = observeScreen(35)
-        return obs.elements.firstOrNull { it.isEditable && it.bounds.bottom < 850 }?.id
+        val h = resources.displayMetrics.heightPixels; return obs.elements.firstOrNull { it.isEditable && it.bounds.bottom < h * 0.42f }?.id
     }
 
     fun tapBottomNavTab(label: String): String? {
         val obs = observeScreen(45)
         val t = label.lowercase()
         val tab = obs.elements.firstOrNull {
-            it.isClickable && it.bounds.bottom > 1500 && it.displayLabel.lowercase() == t
+            it.isClickable && it.bounds.bottom > resources.displayMetrics.heightPixels * 0.72f && it.displayLabel.lowercase() == t
         }
         return if (tab != null) tap(tab.id) else null
     }
@@ -784,7 +784,7 @@ class PocketAccessibilityService : AccessibilityService() {
                 val leftMargin = el.bounds.left
                 val rightMargin = w - el.bounds.right
                 !el.isEditable && txt.length >= 2 &&
-                    el.bounds.top > 220 && el.bounds.bottom < dm.heightPixels - 180 &&
+                    el.bounds.top > dm.heightPixels * 0.10f && el.bounds.bottom < dm.heightPixels * 0.88f &&
                     leftMargin < w * 0.22 && rightMargin > leftMargin + 24 &&
                     !timeRe.matches(txt) && txt.lowercase() !in skipLabels &&
                     (range == null || (el.bounds.top >= range.first && el.bounds.bottom <= range.second))
@@ -913,7 +913,7 @@ class PocketAccessibilityService : AccessibilityService() {
         fun scan(n: AccessibilityNodeInfo): Boolean {
             if (n.isEditable) {
                 val r = android.graphics.Rect(); n.getBoundsInScreen(r)
-                if (r.bottom > 1000) return true
+                if (r.bottom > resources.displayMetrics.heightPixels * 0.45f) return true
             }
             for (i in 0 until n.childCount) {
                 val c = n.getChild(i) ?: continue

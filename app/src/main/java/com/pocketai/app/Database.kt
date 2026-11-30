@@ -41,7 +41,7 @@ data class PluginEntity(
 )
 
 @Dao interface MessageDao {
-    @Query("SELECT * FROM messages ORDER BY id ASC") suspend fun getAll(): List<MessageEntity>
+    @Query("SELECT * FROM (SELECT * FROM messages ORDER BY id DESC LIMIT 120) ORDER BY id ASC") suspend fun getAll(): List<MessageEntity>
     @Insert suspend fun insert(msg: MessageEntity): Long
     @Query("UPDATE messages SET text = :text WHERE id = :id") suspend fun updateText(id: Long, text: String)
     @Query("DELETE FROM messages") suspend fun clearAll()

@@ -191,6 +191,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private var isLoaded = false
     @Volatile private var isModelLoading = false
+    @Volatile private var suppressMainLlmCollector = false
     private var activeGoal = ""
     private var stepCount = 0
     private var lastToolTag = ""
@@ -219,6 +220,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             _llmFlow.collect { event ->
+                if (suppressMainLlmCollector) return@collect
                 when (event) {
                     is LlamaHelper.LLMEvent.Ongoing -> {
                         synchronized(tokenBuf) { tokenBuf.append(event.word) }
@@ -595,6 +597,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val cfg = _cloudConfig.value
                 onAnswer(runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, prompt) }.getOrDefault("Cloud error"))
             } else if (isLoaded) {
+                suppressMainLlmCollector = true
                 val buf = StringBuilder()
                 val doneSig = kotlinx.coroutines.CompletableDeferred<Unit>()
                 val j = launch {
@@ -612,7 +615,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     llamaHelper.predict(fPrompt)
                     kotlinx.coroutines.withTimeoutOrNull(30000L) { doneSig.await() }
                 }
-                j.cancel()
+                j.cancel(); suppressMainLlmCollector = false
                 onAnswer(buf.toString().trim().ifBlank { "No answer generated — try Cloud AI or larger n_ctx." })
             } else {
                 onAnswer(txt.take(600))
@@ -746,6 +749,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
             else if (isLoaded) { _isNavigating.value = true; activeGoal = topic; runNextStep(extraNote = prompt) }
             else appendMessage("Assistant", fullFacts)
+            } finally { _isGenerating.value = false }
         }
     }
 
@@ -1031,6 +1035,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun sendMessage(userText: String) {
         val trimmed = userText.trim()
+        if (Regex("""(?i)^(?:show|list)\s+scheduled\s+messages?$""").matches(trimmed)) {
+            val arr = runCatching { org.json.JSONArray(getApplication<Application>().getSharedPreferences("pocketai_sched", Context.MODE_PRIVATE).getString("items", "[]")) }.getOrNull()
+            val out = if (arr == null || arr.length() == 0) "No scheduled WhatsApp messages." else (0 until arr.length()).joinToString("\n") { i -> val o = arr.getJSONObject(i); "• To \${o.optString("person")} (\${java.text.SimpleDateFormat("EEE d MMM h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(o.optLong("at")))}): \${o.optString("msg")}" }
+            appendMessage("Assistant", out); return
+        }
+        if (Regex("""(?i)^cancel\s+scheduled\s+messages?$""").matches(trimmed)) {
+            getApplication<Application>().getSharedPreferences("pocketai_sched", Context.MODE_PRIVATE).edit().remove("items").apply()
+            appendMessage("Assistant", "Cleared all scheduled WhatsApp messages."); return
+        }
+        Regex("""(?i)^schedule\s+(?:"([^"]+)"|this\s+message|message)\s+(?:to\s+send\s+)?to\s+([a-zA-Z0-9._-]+)\s+(?:for|on)\s+(.+?)(?:\s+(?:saying|:)\s*(.+))?$""").find(trimmed)?.let { sm ->
+            val qMsg = sm.groupValues[1].ifBlank { sm.groupValues[4] }.ifBlank { _messages.value.lastOrNull { it.role == "Assistant" }?.text.orEmpty() }
+            if (qMsg.isBlank()) { appendMessage("Assistant", "What message should I schedule for \${sm.groupValues[2]}?"); return }
+            appendMessage("Assistant", scheduleWaMsg(sm.groupValues[2], qMsg.take(300), sm.groupValues[3])); return
+        }
         if (trimmed.equals("help", ignoreCase = true) || trimmed.equals("/help", ignoreCase = true)) {
             appendMessage("You", trimmed)
             refreshRamTemp()
@@ -1087,13 +1105,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (matchedPlugin != null) {
             when (matchedPlugin.actionType) {
                 "OPEN_URL" -> {
-                    val q = trimmed.removePrefix(matchedPlugin.trigger).trim()
+                    val q = trimmed.substring(matchedPlugin.trigger.length).trim()
                     val u = matchedPlugin.payload.replace("{QUERY}", Uri.encode(q))
                     getApplication<Application>().startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
                     appendMessage("Tool", "Plugin '${matchedPlugin.name}' opened URL"); logUsage("Plugin", trimmed); return
                 }
                 "PROMPT" -> {
-                    val q = trimmed.removePrefix(matchedPlugin.trigger).trim()
+                    val q = trimmed.substring(matchedPlugin.trigger.length).trim()
                     val combined = matchedPlugin.payload.replace("{QUERY}", q)
                     if (isLoaded) { _isNavigating.value = true; activeGoal = combined; runNextStep(extraNote = combined); return }
                 }
@@ -1266,6 +1284,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun runBenchmark() {
         if (!isLoaded) { appendMessage("Tool", "Load a GGUF model first to benchmark."); return }
         viewModelScope.launch(Dispatchers.IO) {
+            suppressMainLlmCollector = true
+            try {
             val t0 = System.currentTimeMillis()
             var toks = 0
             val job = launch { _llmFlow.collect { if (it is LlamaHelper.LLMEvent.Ongoing) toks++ } }
@@ -1278,6 +1298,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val tps = toks / (dt / 1000f)
             refreshRamTemp()
             _benchmarkResult.value = BenchmarkResult(lastModelName.ifBlank { "Loaded GGUF" }, tps, dt, _ramTemp.value)
+            } finally { suppressMainLlmCollector = false }
         }
     }
 
@@ -1693,8 +1714,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     private suspend fun searchAndTapFallback(svc: PocketAccessibilityService, query: String): Boolean {
-        lastContactName = query
         val obs0 = svc.observeScreen()
+        if (obs0.packageName.contains("whatsapp")) lastContactName = query
         if (obs0.packageName.contains("whatsapp") && !svc.isOnAppHome(obs0.packageName)) {
             appendMessage("Tool", svc.goToAppHome(getApplication(), "com.whatsapp"))
             delay(800L)

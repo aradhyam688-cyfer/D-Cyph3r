@@ -72,6 +72,8 @@ private val GlassBorder = Brush.linearGradient(listOf(Color(0x48FFFFFF), Color(0
 private val GlassFill = Color(0x1AFFFFFF)
 
 class MainActivity : ComponentActivity() {
+    private var onSchedResume: (() -> Unit)? = null
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); onSchedResume?.invoke() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("pocketai_crash", MODE_PRIVATE)
@@ -89,7 +91,15 @@ class MainActivity : ComponentActivity() {
             val rootVm: MainViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
             val rootTc by rootVm.themeConfig.collectAsState()
             val rootAcc = Color(rootTc.accentHex)
-            LaunchedEffect(Unit) { rootVm.checkDueScheduledMessages() }
+            val permMulti = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
+            LaunchedEffect(Unit) {
+                onSchedResume = { rootVm.checkDueScheduledMessages() }
+                rootVm.checkDueScheduledMessages()
+                val req = mutableListOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
+                if (android.os.Build.VERSION.SDK_INT >= 33) req.add(Manifest.permission.POST_NOTIFICATIONS)
+                val miss = req.filter { ContextCompat.checkSelfPermission(this@MainActivity, it) != PackageManager.PERMISSION_GRANTED }
+                if (miss.isNotEmpty()) permMulti.launch(miss.toTypedArray())
+            }
             MaterialTheme(colorScheme = GlassColors.copy(primary = rootAcc, secondary = rootAcc, secondaryContainer = rootAcc.copy(alpha = 0.22f), onSecondaryContainer = rootAcc)) {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     var showCrash by remember { mutableStateOf(crash) }
@@ -488,8 +498,8 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                     }
                     OutlinedButton(onClick = { voice.setCustomEndpoint(useCustomEp, customEpUrl); voice.setNeuralVoice(useNeural, neuralId, rate); voice.applyVoiceSettings(selVoice, pitch, rate, langTag, metallic); voice.speak("There are no strings on me.") }) { Text("Test Voice") }
                     if (voices.isNotEmpty()) {
-                        LazyColumn(modifier = Modifier.height(110.dp)) {
-                            items(voices) { v ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            voices.take(12).forEach { v ->
                                 FilterChip(selected = selVoice == v, onClick = { selVoice = v }, label = { Text(v.take(30)) })
                             }
                         }
@@ -645,15 +655,6 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
         )
     }
 
-    MaterialTheme(
-        colorScheme = GlassColors.copy(
-            primary = accentColor,
-            secondary = accentColor,
-            secondaryContainer = accentColor.copy(alpha = 0.22f),
-            onSecondaryContainer = accentColor,
-            background = bgColor
-        )
-    ) {
     Box(modifier = Modifier.fillMaxSize().background(bgColor)) {
         Box(modifier = Modifier.size(260.dp).offset(x = (-60).dp, y = 40.dp).background(Brush.radialGradient(listOf(Color(0x28FFFFFF), Color.Transparent)), CircleShape))
         Box(modifier = Modifier.size(220.dp).align(Alignment.BottomEnd).offset(x = 50.dp, y = (-80).dp).background(Brush.radialGradient(listOf(accentColor.copy(alpha = themeCfg.glowIntensity), Color.Transparent)), CircleShape))
@@ -769,7 +770,8 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     SelectionContainer {
-                                        Text(if (msg.text.isBlank() && isGenerating) AnnotatedString("Processing...") else formatRichText(msg.text), color = if (msg.text.isBlank()) accentColor.copy(alpha = 0.85f) else Color(0xFFF0F0F5), fontSize = androidx.compose.ui.unit.TextUnit(themeCfg.fontSizeSp.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp))
+                                        val rich = remember(msg.text) { formatRichText(msg.text) }
+                                        Text(if (msg.text.isBlank() && isGenerating) AnnotatedString("Processing...") else rich, color = if (msg.text.isBlank()) accentColor.copy(alpha = 0.85f) else Color(0xFFF0F0F5), fontSize = androidx.compose.ui.unit.TextUnit(themeCfg.fontSizeSp.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp))
                                     }
                                 }
                             }
@@ -797,5 +799,4 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
             GlassPillNavBar(activeTab = activeTab, accentColor = accentColor, borderColor = dynBorder, labelMode = themeCfg.navLabelMode, onSelect = { activeTab = it })
         }
     }
-}
 }
