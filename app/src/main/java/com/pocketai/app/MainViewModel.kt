@@ -1948,7 +1948,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         lastSentPrompt = sb.toString(); genStartMs = System.currentTimeMillis()
-        runCatching { llamaHelper.stopPrediction(); delay(120L); llamaHelper.predict(lastSentPrompt) }.onFailure { _isGenerating.value = false; _isNavigating.value = false }
+        while (isModelLoading) delay(200L)
+        runCatching { llamaHelper.stopPrediction(); delay(350L); llamaHelper.predict(lastSentPrompt) }.onFailure { _isGenerating.value = false; _isNavigating.value = false }
         }
     }
 }
