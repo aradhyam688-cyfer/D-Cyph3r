@@ -1956,7 +1956,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             else -> {
                 sb.append("<|im_start|>system\n$sysFull<|im_end|>\n")
-                if (extraNote == null) { for (msg in historyTurns) sb.append("<|im_start|>${if (msg.role == "You") "user" else "assistant"}\n${msg.text}<|im_end|>\n") }
+                if (extraNote == null) { for (i in historyTurns.indices) { val msg = historyTurns[i]; val txt = if (i == historyTurns.lastIndex && msg.role == "You" && kbBlock.isNotBlank()) "${kbBlock.trim()}\n\nQuestion: ${msg.text}" else msg.text; sb.append("<|im_start|>${if (msg.role == "You") "user" else "assistant"}\n$txt<|im_end|>\n") } }
                 else sb.append("<|im_start|>user\n${if (extraNote.startsWith("Previous tool result:")) buildRecentContext(4, 180) else ""}\nGoal: $activeGoal\n$extraNote<|im_end|>\n")
                 sb.append("<|im_start|>assistant\n")
             }

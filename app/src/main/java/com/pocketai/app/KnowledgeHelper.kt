@@ -9,7 +9,8 @@ import android.os.ParcelFileDescriptor
 object KnowledgeHelper {
     fun extractDocText(context: Context, uri: Uri, name: String): String {
         val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()
-        if (mime == "application/pdf" || name.lowercase().endsWith(".pdf")) {
+        val isPdfBytes = runCatching { context.contentResolver.openInputStream(uri)?.use { val b = ByteArray(4); it.read(b) == 4 && String(b) == "%PDF" } }.getOrDefault(false)
+        if (mime.contains("pdf", true) || name.lowercase().endsWith(".pdf") || isPdfBytes) {
             return runCatching {
                 val pfd: ParcelFileDescriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: return ""
                 val renderer = PdfRenderer(pfd)
