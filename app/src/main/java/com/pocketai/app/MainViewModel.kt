@@ -720,7 +720,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun rewriteIntentWithModel(raw: String): List<PlannedStep> {
-        if (_cloudConfig.value.apiKey.isBlank() || _offlineOnly.value) return emptyList()
+        if (isLoaded && !isModelLoading) {
+            val tpl = when (_modelConfig.value.chatTemplate) {
+                "LLAMA3", "GEMMA", "CHATML" -> _modelConfig.value.chatTemplate
+                else -> when {
+                    lastModelName.lowercase().contains("llama") -> "LLAMA3"
+                    lastModelName.lowercase().contains("gemma") -> "GEMMA"
+                    else -> "CHATML"
+                }
+            }
+            val buf = StringBuilder()
+            suppressMainLlmCollector = true
+            try {
+                runCatching { llamaHelper.stopPrediction(); delay(350L) }
+                val done = kotlinx.coroutines.CompletableDeferred<Unit>()
+                val job = viewModelScope.launch {
+                    _llmFlow.collect { ev ->
+                        when (ev) {
+                            is LlamaHelper.LLMEvent.Ongoing -> { buf.append(ev.word); if (ev.word.contains("\n") && buf.length > 4) done.complete(Unit) }
+                            is LlamaHelper.LLMEvent.Done, is LlamaHelper.LLMEvent.Error -> done.complete(Unit)
+                            else -> {}
+                        }
+                    }
+                }
+                runCatching {
+                    llamaHelper.predict(NeuralPlanner.buildStage1Prompt(raw, tpl))
+                    kotlinx.coroutines.withTimeoutOrNull(18000L) { done.await() }
+                    llamaHelper.stopPrediction(); delay(200L)
+                }
+                job.cancel()
+            } finally { suppressMainLlmCollector = false }
+            val steps = NeuralPlanner.expandStage2(buf.toString())
+            if (steps.isNotEmpty()) return steps
+        }
+        if (_cloudConfig.value.apiKey.isBlank() || _offlineOnly.value || !isOnline()) return emptyList()
         val cfg = _cloudConfig.value
         val prompt = "Convert this user request into ONE short canonical command (examples: 'open <app>', 'message <person> <text>', 'call <person>', 'open youtube and search <query>') OR reply 'CHAT' if it is just a question/conversation. Output ONLY the command or CHAT:\n$raw"
         val out = runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, prompt) }.getOrDefault("CHAT")
@@ -1201,7 +1234,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return
             }
         }
-        val looksLikeAction = Regex("""(?i)\b(?:open|launch|start|msg|message|send|call|ring|dial|youtube|whatsapp|insta|instagram|spotify|chrome|brave|alarm|timer|pdf|link)\b""").containsMatchIn(trimmed)
+        val looksLikeAction = Regex("""(?i)\b(?:open|launch|start|msg|message|send|call|ring|dial|youtube|whatsapp|insta|instagram|spotify|chrome|brave|alarm|timer|pdf|link|drop|sent|forwarded|flashlight|torch|email|mail|ping|text|watch|play)\b""").containsMatchIn(trimmed)
         if (_fastAuto.value && looksLikeAction && (_cloudConfig.value.apiKey.isNotBlank() || isLoaded)) {
             _isNavigating.value = true
             viewModelScope.launch(Dispatchers.IO) {
