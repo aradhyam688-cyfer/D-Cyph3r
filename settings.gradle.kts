@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "PocketAI"
+rootProject.name = "D-Cyph3r"
 include(":app")
