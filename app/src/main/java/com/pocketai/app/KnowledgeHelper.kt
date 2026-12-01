@@ -60,11 +60,13 @@ object KnowledgeHelper {
     }
 
     fun searchTopChunks(query: String, all: List<KnowledgeChunkEntity>, k: Int = 3): List<KnowledgeChunkEntity> {
-        val tokens = query.lowercase().split(Regex("\\W+")).filter { it.length >= 3 }.toSet()
+        val tokens = query.lowercase().split(Regex("\\W+")).filter { it.length >= 3 || it.all { c -> c.isDigit() } }.toSet()
+        val chNum = Regex("""(?i)\b(?:chapter|ch)\s*[-:]?\s*(\d+)\b""").find(query)?.groupValues?.get(1)
         if (tokens.isEmpty() || all.isEmpty()) return emptyList()
         return all.map { ch ->
             val low = ch.content.lowercase()
-            val score = tokens.count { low.contains(it) }
+            var score = tokens.count { Regex("\\b" + Regex.escape(it) + "\\b").containsMatchIn(low) }
+            if (chNum != null && Regex("""(?i)\b(?:chapter|ch)\s*[-:]?\s*$chNum\b""").containsMatchIn(low)) score += 6
             ch to score
         }.filter { it.second > 0 }.sortedByDescending { it.second }.take(k).map { it.first }
     }
