@@ -34,7 +34,7 @@ object KnowledgeHelper {
     }
 
     fun chunkText(docName: String, text: String, size: Int = 380): List<KnowledgeChunkEntity> {
-        val clean = text.replace(Regex("\\s+"), " ").trim()
+        val clean = text.replace(Regex("[ \\t]+"), " ").trim()
         if (clean.isBlank()) return emptyList()
         val out = mutableListOf<KnowledgeChunkEntity>()
         var i = 0

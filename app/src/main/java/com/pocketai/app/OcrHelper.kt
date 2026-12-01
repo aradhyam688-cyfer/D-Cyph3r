@@ -14,19 +14,34 @@ import java.util.concurrent.TimeUnit
 
 object OcrHelper {
     private val cbExec = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private fun layoutLines(vt: com.google.mlkit.vision.text.Text): String {
+        val lines = vt.textBlocks.flatMap { it.lines }.filter { it.boundingBox != null }
+        if (lines.isEmpty()) return vt.text.trim()
+        val sorted = lines.sortedBy { it.boundingBox!!.top }
+        val rows = mutableListOf<MutableList<com.google.mlkit.vision.text.Text.Line>>()
+        for (ln in sorted) {
+            val b = ln.boundingBox!!
+            val row = rows.lastOrNull()
+            val ref = row?.firstOrNull()?.boundingBox
+            if (row != null && ref != null && kotlin.math.abs(b.centerY() - ref.centerY()) <= (ref.height().coerceAtLeast(18) * 0.65f)) row.add(ln)
+            else rows.add(mutableListOf(ln))
+        }
+        return rows.joinToString("\n") { r -> r.sortedBy { it.boundingBox!!.left }.joinToString(" | ") { it.text.trim() } }.trim()
+    }
+
     fun extractText(bitmap: Bitmap): String {
         val latch = CountDownLatch(1)
         var result = ""
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         recognizer.process(InputImage.fromBitmap(bitmap, 0))
-            .addOnSuccessListener(cbExec) { visionText -> result = visionText.text.trim(); latch.countDown() }
+            .addOnSuccessListener(cbExec) { visionText -> result = layoutLines(visionText); latch.countDown() }
             .addOnFailureListener(cbExec) { latch.countDown() }
         latch.await(8, TimeUnit.SECONDS)
         runCatching { recognizer.close() }
         if (result.length < 40 || result.count { it.code > 127 } > 0) {
             val l2 = CountDownLatch(1); var r2 = ""
             val rec2 = TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
-            rec2.process(InputImage.fromBitmap(bitmap, 0)).addOnSuccessListener(cbExec) { r2 = it.text.trim(); l2.countDown() }.addOnFailureListener(cbExec) { l2.countDown() }
+            rec2.process(InputImage.fromBitmap(bitmap, 0)).addOnSuccessListener(cbExec) { r2 = layoutLines(it); l2.countDown() }.addOnFailureListener(cbExec) { l2.countDown() }
             l2.await(8, TimeUnit.SECONDS); runCatching { rec2.close() }
             if (r2.length > result.length) result = r2
         }

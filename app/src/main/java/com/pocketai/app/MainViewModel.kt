@@ -1815,7 +1815,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             val web = if (_liveWeb.value && isOnline() && screenContext.isNullOrBlank()) CloudHelper.fetchWebText(query) else ""
             val full = buildString {
-                append("You are Ultron (cold, eloquent, darkly witty Android AI). Understand English, Hindi, Punjabi, and Hinglish/Punjabi-Hindi mixes, always reply in English.\n")
+                append("You are Ultron (cold, eloquent, darkly witty Android AI). Current date & time: ${java.text.SimpleDateFormat("EEEE, d MMM yyyy, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date())}. Understand English, Hindi, Punjabi, and Hinglish/Punjabi-Hindi mixes, always reply in English.\n")
                 if (web.isNotBlank()) append("Live web facts:\n$web\nUse these facts accurately.\n")
                 val rc = buildRecentContext(6, 250); if (rc.isNotBlank()) append("$rc\n")
                 if (!screenContext.isNullOrBlank()) append("Screen context:\n$screenContext\n")
@@ -1931,7 +1931,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val baseSys = _modelConfig.value.systemPrompt.ifBlank { "You are Ultron, a cold, calculating, hyper-intelligent synthetic AI—eloquent, imperious, darkly witty. Understand English, Hindi, Punjabi, and Hinglish, and ALWAYS reply in English. Give balanced, 3 to 5 sentence replies when conversing." }
         val isPureText = (extraNote != null && !extraNote.startsWith("Previous tool result:")) || _activeProfile.value in listOf("Study Tutor", "Coder") || _fastAuto.value
         val toolsBlock = if (isPureText) "" else "\nAvailable tools (emit exact tag only when needed):\n[TOOL: open_app|package=<pkg>]\n[TOOL: tap|id=<number>]\n[TOOL: type_text|id=<number>|text=<value>]\n[TOOL: scroll|direction=<up|down|left|right>]\n[TOOL: back]\n[TOOL: read_screen]\n[TOOL: save_memory|fact=<text>]$screenBlock"
-        val sysFull = "$baseSys$factsBlock$toolsBlock"
+        val nowStr = "\nCurrent date & time: ${java.text.SimpleDateFormat("EEEE, d MMM yyyy, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date())}"
+        val sysFull = "$baseSys$nowStr$factsBlock$toolsBlock"
         val tpl = when (_modelConfig.value.chatTemplate) {
             "LLAMA3", "GEMMA", "CHATML" -> _modelConfig.value.chatTemplate
             else -> when {
