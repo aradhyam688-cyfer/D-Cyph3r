@@ -131,7 +131,7 @@ class PocketAccessibilityService : AccessibilityService() {
                 }
                 val scroll = android.widget.ScrollView(this).apply {
                     addView(ansView)
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * 0.28f).toInt())
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * 0.34f).toInt())
                 }
                 val btnRow = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL

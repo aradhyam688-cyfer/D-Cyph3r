@@ -15,7 +15,7 @@ object KnowledgeHelper {
                 val pfd: ParcelFileDescriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: return ""
                 val renderer = PdfRenderer(pfd)
                 val sb = StringBuilder()
-                val pages = minOf(renderer.pageCount, 8)
+                val pages = minOf(renderer.pageCount, 25)
                 for (i in 0 until pages) {
                     val page = renderer.openPage(i)
                     val bmp = Bitmap.createBitmap((page.width * 1.5f).toInt().coerceAtLeast(400), (page.height * 1.5f).toInt().coerceAtLeast(400), Bitmap.Config.ARGB_8888)
@@ -31,6 +31,19 @@ object KnowledgeHelper {
             }.getOrDefault("")
         }
         return runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: "" }.getOrDefault("")
+    }
+
+    fun analyzeDoc(name: String, text: String): String {
+        val words = text.split(Regex("\\s+")).filter { it.isNotBlank() }.size
+        val dates = Regex("""\b(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?:\s+\d{2,4})?)\b""", RegexOption.IGNORE_CASE)
+            .findAll(text).map { it.value }.distinct().take(8).toList()
+        val nums = Regex("""\b(?:No\.?|Letter|Ref|Code|ID)[:\s#-]*[A-Z0-9/-]{3,}""", RegexOption.IGNORE_CASE)
+            .findAll(text).map { it.value.trim() }.distinct().take(6).toList()
+        return buildString {
+            append("Document: $name | $words words | ${text.length} chars")
+            if (dates.isNotEmpty()) append("\nDates: ${dates.joinToString(", ")}")
+            if (nums.isNotEmpty()) append("\nRefs/IDs: ${nums.joinToString(", ")}")
+        }
     }
 
     fun chunkText(docName: String, text: String, size: Int = 380): List<KnowledgeChunkEntity> {

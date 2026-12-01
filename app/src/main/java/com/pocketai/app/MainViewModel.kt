@@ -604,6 +604,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 onAnswer(runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, prompt) }.getOrDefault("Cloud error"))
             } else if (isLoaded) {
                 suppressMainLlmCollector = true
+                runCatching { llamaHelper.stopPrediction(); delay(350L) }
                 val buf = StringBuilder()
                 val doneSig = kotlinx.coroutines.CompletableDeferred<Unit>()
                 val j = launch {
@@ -616,10 +617,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 runCatching {
-                    llamaHelper.stopPrediction(); delay(120L)
                     val fPrompt = if (lastModelName.lowercase().contains("llama")) "<|begin_of_text|><|start_header_id|>user<|end_header_id|>\n\n$prompt<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n" else "<|im_start|>user\n$prompt<|im_end|>\n<|im_start|>assistant\n"
                     llamaHelper.predict(fPrompt)
-                    kotlinx.coroutines.withTimeoutOrNull(30000L) { doneSig.await() }
+                    kotlinx.coroutines.withTimeoutOrNull(65000L) { doneSig.await() }
                 }
                 j.cancel(); suppressMainLlmCollector = false
                 onAnswer(buf.toString().trim().ifBlank { "No answer generated — try Cloud AI or larger n_ctx." })
@@ -726,6 +726,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val out = runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, prompt) }.getOrDefault("CHAT")
         val clean = out.lines().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
         return if (clean.isBlank() || clean.equals("CHAT", true)) emptyList() else buildPlan(clean)
+    }
+
+    private fun summarizeFullDocument() {
+        val txt = lastDocumentText
+        if (txt.isBlank()) { appendMessage("Assistant", "Attach a PDF or document first using the paperclip button."); return }
+        val stats = KnowledgeHelper.analyzeDoc(lastDocumentName.ifBlank { "Document" }, txt)
+        _isGenerating.value = true
+        appendMessage("Tool", stats)
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val cfg = _cloudConfig.value
+                val useCloud = cfg.apiKey.isNotBlank() && !_offlineOnly.value && isOnline()
+                val chunks = txt.chunked(if (useCloud) 3200 else 1000).take(10)
+                if (useCloud) {
+                    val partials = chunks.mapIndexed { idx, ch ->
+                        runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, "Part ${idx + 1}/${chunks.size}: Extract all key facts, dates, names, and numbers concisely:\n$ch") }.getOrDefault("")
+                    }.filter { it.isNotBlank() }
+                    val merged = if (partials.size > 1) CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, "Combine these section summaries into one complete, non-repetitive bullet summary with exact facts:\n${partials.joinToString("\n---\n")}") else partials.firstOrNull().orEmpty()
+                    appendMessage("Cloud (${cfg.provider.label})", "$stats\n\n$merged")
+                } else if (isLoaded) {
+                    val partials = mutableListOf<String>()
+                    suppressMainLlmCollector = true
+                    try {
+                        for ((idx, ch) in chunks.take(6).withIndex()) {
+                            llamaHelper.stopPrediction(); delay(350L)
+                            val buf = StringBuilder(); val done = kotlinx.coroutines.CompletableDeferred<Unit>()
+                            val job = launch { _llmFlow.collect { ev -> when (ev) { is LlamaHelper.LLMEvent.Ongoing -> buf.append(ev.word); is LlamaHelper.LLMEvent.Done, is LlamaHelper.LLMEvent.Error -> done.complete(Unit); else -> {} } } }
+                            val p = "<|im_start|>user\nPart ${idx + 1}/${chunks.size}: List key facts, dates, and numbers in 2-3 short bullets:\n$ch<|im_end|>\n<|im_start|>assistant\n"
+                            runCatching { llamaHelper.predict(p); kotlinx.coroutines.withTimeoutOrNull(45000L) { done.await() } }
+                            job.cancel()
+                            if (buf.isNotBlank()) partials.add(buf.toString().trim())
+                        }
+                    } finally { suppressMainLlmCollector = false }
+                    appendMessage("Assistant", "$stats\n\n${partials.joinToString("\n\n").ifBlank { txt.take(1000) }}")
+                } else {
+                    appendMessage("Assistant", "$stats\n\n${txt.take(1200)}")
+                }
+            } finally { _isGenerating.value = false }
+        }
     }
 
     fun runResearch(topic: String) {
@@ -1132,6 +1171,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (isLoaded) { _isNavigating.value = true; activeGoal = combined; runNextStep(extraNote = combined); return }
                 }
             }
+        }
+        if (Regex("""(?i)^(?:full\s+summary|document\s+analytics|summari[sz]e\s+(?:this\s+|the\s+)?(?:attached\s+)?(?:doc|document|pdf|file)|analy[sz]e\s+(?:this\s+|the\s+)?(?:doc|document|pdf))$""").matches(trimmed)) {
+            summarizeFullDocument(); return
         }
         if (Regex("""(?i)\b(?:summari[sz]e|read|check)\b.*\bnotifications?\b""").containsMatchIn(trimmed)) {
             summarizeNotifications(); return
