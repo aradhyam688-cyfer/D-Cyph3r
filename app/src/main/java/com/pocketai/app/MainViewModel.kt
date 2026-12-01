@@ -23,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -229,12 +230,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             lastUiTokenMs = now
                             val chunk = synchronized(tokenBuf) { val t = tokenBuf.toString(); tokenBuf.setLength(0); t }
                             if (chunk.isNotEmpty()) {
-                                val list = _messages.value.toMutableList()
-                                val last = list.lastOrNull()
-                                if (last != null && last.role == "Assistant") {
-                                    list[list.lastIndex] = last.copy(text = last.text + chunk)
-                                    _messages.value = list
-                                }
+                                _messages.update { cur -> val l = cur.lastOrNull(); if (l != null && l.role == "Assistant") cur.dropLast(1) + l.copy(text = l.text + chunk) else cur }
                             }
                         }
                     }
@@ -389,7 +385,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         saveRecentModel(label, uriString)
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                llamaHelper.load(path = uriString, contextLength = _modelConfig.value.contextLength.coerceIn(256, 4096)) {
+                NeuralVoiceEngine.freeModel()
+                System.gc(); delay(150L)
+                val am = getApplication<Application>().getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                val mi = ActivityManager.MemoryInfo(); am.getMemoryInfo(mi)
+                val safeMaxCtx = if (mi.availMem < 1_900_000_000L) 1024 else 4096
+                llamaHelper.load(path = uriString, contextLength = _modelConfig.value.contextLength.coerceIn(256, safeMaxCtx)) {
                     lastModelName = label
                     isLoaded = true; isModelLoading = false
                     _status.value = "Ready ($label)"
@@ -399,7 +400,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun appendMessage(role: String, text: String, onInserted: ((Long) -> Unit)? = null) {
-        _messages.value = _messages.value + ChatMessage(role, text)
+        _messages.update { (it + ChatMessage(role, text)).takeLast(80) }
         viewModelScope.launch(Dispatchers.IO) {
             val id = messageDao.insert(MessageEntity(role = role, text = text))
             onInserted?.invoke(id)
@@ -489,6 +490,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             refreshRamTemp()
         }
     }
+
+    fun onLowMemoryTrim() { NeuralVoiceEngine.freeModel(); _messages.update { it.takeLast(40) }; System.gc() }
 
     fun onAppBackgrounded() {
         if (_modelConfig.value.autoUnloadOnBg && isLoaded && !_isGenerating.value && !_isNavigating.value) unloadModel()

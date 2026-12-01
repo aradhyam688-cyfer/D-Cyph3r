@@ -43,6 +43,8 @@ object NeuralVoiceEngine {
         return d.exists() && File(d, "tokens.txt").exists() && (d.listFiles()?.any { it.extension == "onnx" } == true)
     }
 
+    @Synchronized fun freeModel() { stop(); runCatching { tts?.free() }; tts = null; loadedVoiceId = null }
+
     fun stop(bumpSeq: Boolean = true) { if (bumpSeq) speakSeq.incrementAndGet(); synchronized(trackLock) { runCatching { activeTrack?.pause(); activeTrack?.flush(); activeTrack?.stop(); activeTrack?.release() }; activeTrack = null; runCatching { activePlayer?.stop(); activePlayer?.release() }; activePlayer = null } }
 
     fun downloadVoice(ctx: Context, id: String, onProgress: (Int) -> Unit) {

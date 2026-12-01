@@ -73,6 +73,8 @@ private val GlassFill = Color(0x1AFFFFFF)
 
 class MainActivity : ComponentActivity() {
     private var onSchedResume: (() -> Unit)? = null
+    private var onTrimMemCb: (() -> Unit)? = null
+    override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) onTrimMemCb?.invoke() }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); onSchedResume?.invoke() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,6 +96,7 @@ class MainActivity : ComponentActivity() {
             val permMulti = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
             LaunchedEffect(Unit) {
                 onSchedResume = { rootVm.checkDueScheduledMessages() }
+                onTrimMemCb = { rootVm.onLowMemoryTrim() }
                 rootVm.checkDueScheduledMessages()
                 val req = mutableListOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
                 if (android.os.Build.VERSION.SDK_INT >= 33) req.add(Manifest.permission.POST_NOTIFICATIONS)
