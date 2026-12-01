@@ -520,7 +520,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun isOnline(): Boolean {
-        if (_offlineOnly.value || !isOnline()) return false
+        if (_offlineOnly.value) return false
         val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
         val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
@@ -1765,7 +1765,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun shouldFetchWebSmart(topic: String): Boolean {
-        if (_offlineOnly.value) return false
+        if (_offlineOnly.value || !isOnline()) return false
         if (Regex("""(?i)\b(?:news|headline|headlines|latest|today|current|situation|price|rate|market|weather|score|update|updates|2025|2026)\b""").containsMatchIn(topic)) return true
         if (_liveWeb.value) return true
         if (_cloudConfig.value.apiKey.isNotBlank()) {
