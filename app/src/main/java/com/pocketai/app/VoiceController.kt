@@ -169,7 +169,7 @@ class VoiceController(
                 if (!ok) {
                     mainHandler.post {
                         NeuralVoiceEngine.lastError?.let { onError("Neural TTS error: $it") }
-                        if (seq == NeuralVoiceEngine.currentSeq() && ttsReady) tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "ultron_utt")
+                        if (seq == NeuralVoiceEngine.currentSeq() && ttsReady) { if (metallicMode) tts?.synthesizeToFile(clean, null, File(context.cacheDir, "ultron_tts.wav"), "ultron_wav") else tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "ultron_utt") }
                     }
                 }
             }
@@ -181,7 +181,7 @@ class VoiceController(
                 if (!ok) {
                     mainHandler.post {
                         NeuralVoiceEngine.lastError?.let { onError("Neural TTS error: $it") }
-                        if (seq == NeuralVoiceEngine.currentSeq() && ttsReady) tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "ultron_utt")
+                        if (seq == NeuralVoiceEngine.currentSeq() && ttsReady) { if (metallicMode) tts?.synthesizeToFile(clean, null, File(context.cacheDir, "ultron_tts.wav"), "ultron_wav") else tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "ultron_utt") }
                     }
                 }
             }
