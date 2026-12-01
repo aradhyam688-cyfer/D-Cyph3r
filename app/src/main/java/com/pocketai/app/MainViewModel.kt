@@ -1967,8 +1967,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
         val rawScreen = PocketAccessibilityService.instance?.getCompressedScreen()
         val screenBlock = if (rawScreen != null && !rawScreen.startsWith("Package: com.pocketai.app")) "\nCurrent screen:\n$rawScreen" else ""
-        val kbChunks = KnowledgeHelper.searchTopChunks(activeGoal, knowledgeDao.getAll(), 2)
-        val kbBlock = if (kbChunks.isNotEmpty()) "\nLocal knowledge:\n" + kbChunks.joinToString("\n") { "[${it.docName}] ${it.content}" } else ""
+        val chMatch = Regex("""(?i)\b(?:chapter|ch)\s*[-:]?\s*(\d+)\b""").find(activeGoal)?.groupValues?.get(1)
+        val chSlice = if (chMatch != null && lastDocumentText.isNotBlank()) {
+            val st = Regex("""(?i)\b(?:chapter|ch)\s*[-:]?\s*$chMatch\b""").find(lastDocumentText)?.range?.first
+            if (st != null) {
+                val nextN = chMatch.toIntOrNull()?.plus(1)
+                val en = if (nextN != null) Regex("""(?i)\b(?:chapter|ch)\s*[-:]?\s*$nextN\b""").find(lastDocumentText, st + 8)?.range?.first else null
+                lastDocumentText.substring(st, (en ?: (st + 1600)).coerceAtMost(lastDocumentText.length)).take(1500)
+            } else ""
+        } else ""
+        val kbChunks = if (chSlice.isBlank()) KnowledgeHelper.searchTopChunks(activeGoal, knowledgeDao.getAll(), 4) else emptyList()
+        val wantsDoc = Regex("""(?i)\b(?:doc|document|pdf|file|attached|attach|order|letter|exam|sheet|it|this|that|summarise|summarize)\b""").containsMatchIn(activeGoal)
+        val kbBlock = when {
+            chSlice.isNotBlank() -> "\nChapter $chMatch:\n$chSlice"
+            kbChunks.isNotEmpty() -> "\nLocal knowledge:\n" + kbChunks.joinToString("\n") { "[${it.docName}] ${it.content}" }
+            wantsDoc && lastDocumentText.isNotBlank() -> "\nAttached document ($lastDocumentName):\n${lastDocumentText.take(1200)}"
+            else -> ""
+        }
         val factsBlock = (if (cachedFacts.isNotEmpty()) "\nKnown user facts:\n" + cachedFacts.joinToString("\n") { "- $it" } else "") + kbBlock
         val baseSys = _modelConfig.value.systemPrompt.ifBlank { "You are Ultron, a cold, calculating, hyper-intelligent synthetic AI—eloquent, imperious, darkly witty. Understand English, Hindi, Punjabi, and Hinglish, and ALWAYS reply in English. Give balanced, 3 to 5 sentence replies when conversing." }
         val isPureText = (extraNote != null && !extraNote.startsWith("Previous tool result:")) || _activeProfile.value in listOf("Study Tutor", "Coder") || _fastAuto.value
