@@ -1774,15 +1774,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun bringSelfToFront(svc: PocketAccessibilityService?) {
-        runCatching {
-            val am = getApplication<Application>().getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-            am.appTasks.firstOrNull()?.moveToFront()
-        }
+        runCatching { (getApplication<Application>().getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).appTasks.firstOrNull()?.moveToFront() }
         val ctx: Context = svc ?: getApplication<Application>()
-        getApplication<Application>().packageManager.getLaunchIntentForPackage("com.pocketai.app")?.let {
-            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            runCatching { ctx.startActivity(it) }
+        val intent = Intent(ctx, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 34) {
+                val opts = android.app.ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                android.app.PendingIntent.getActivity(ctx, 99, intent, android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+                    .send(ctx, 0, null, null, null, null, opts.toBundle())
+            } else ctx.startActivity(intent)
+        }.onFailure { runCatching { ctx.startActivity(intent) } }
     }
 
     private fun launchEmailDraft(to: String, subject: String, body: String) {
