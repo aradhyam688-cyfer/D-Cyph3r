@@ -435,6 +435,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
     if (showVoiceDialog) {
         val voices = remember { voice.getAvailableVoices() }
         var selVoice by remember { mutableStateOf(voiceCfg.voiceName) }
+        var voiceFilter by remember { mutableStateOf("") }
         var pitch by remember { mutableStateOf(voiceCfg.pitch) }
         var rate by remember { mutableStateOf(voiceCfg.rate) }
         var wake by remember { mutableStateOf(voiceCfg.wakeMode) }
@@ -500,9 +501,14 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                     }
                     OutlinedButton(onClick = { voice.setCustomEndpoint(useCustomEp, customEpUrl); voice.setNeuralVoice(useNeural, neuralId, rate); voice.applyVoiceSettings(selVoice, pitch, rate, langTag, metallic); voice.speak("There are no strings on me.") }) { Text("Test Voice") }
                     if (voices.isNotEmpty()) {
+                        OutlinedTextField(value = voiceFilter, onValueChange = { voiceFilter = it }, label = { Text("Filter voices (e.g. en, hi, iom)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        val sortedVoices = remember(voices, voiceFilter) {
+                            voices.filter { voiceFilter.isBlank() || it.contains(voiceFilter, true) }
+                                .sortedWith(compareBy<String>({ !(it.startsWith("en") || it.startsWith("hi") || it.startsWith("pa")) }, { it }))
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            voices.take(12).forEach { v ->
-                                FilterChip(selected = selVoice == v, onClick = { selVoice = v }, label = { Text(v.take(30)) })
+                            sortedVoices.forEach { v ->
+                                FilterChip(selected = selVoice == v, onClick = { selVoice = v }, label = { Text(v.take(36)) })
                             }
                         }
                     }
