@@ -523,7 +523,7 @@ class PocketAccessibilityService : AccessibilityService() {
     fun findAndTapByText(target: String, skipEditable: Boolean = false, excludeText: String = ""): String? {
         val tNorm = norm(target)
         val exNorm = norm(excludeText)
-        val pool = (if (skipEditable) nodeMap.entries.filter { !it.value.second.isEditable } else nodeMap.entries)
+        val pool = (if (skipEditable) nodeMap.entries.filter { runCatching { !it.value.second.isEditable }.getOrDefault(false) } else nodeMap.entries)
             .filter { !isNoiseOrLink(it.value.first) }
             .filter { exNorm.isEmpty() || norm(it.value.first) != exNorm }
         val exact = pool.firstOrNull { norm(it.value.first).contains(tNorm) }

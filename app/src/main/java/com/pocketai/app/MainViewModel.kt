@@ -204,6 +204,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var pendingEmailSubject: String = ""
     private var currentAssistantMsgId: Long? = null
     private var cachedFacts: List<String> = emptyList()
+    @Volatile private var lastDocumentText: String = ""
+    @Volatile private var lastDocumentName: String = ""
     private val maxSteps = 6
     private val openAppRegex = Regex("""\[TOOL:\s*open_app\|package=[^\]]+\]""")
 
@@ -518,7 +520,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun isOnline(): Boolean {
-        if (_offlineOnly.value) return false
+        if (_offlineOnly.value || !isOnline()) return false
         val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
         val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
@@ -592,6 +594,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             if (txt.length < 25) { onAnswer("Could not read text from this PDF/screen."); return@launch }
+            lastDocumentName = "Screen/PDF"; lastDocumentText = txt.take(4000)
             val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
             val cleanTxt = txt.lines().map { it.trim() }.filter { it.count { c -> c.isLetterOrDigit() && c.code < 128 } >= 3 }.joinToString("\n").ifBlank { txt }
             val cap = if (useCloud) 2400 else 1200
@@ -667,6 +670,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearUsageStats() { viewModelScope.launch(Dispatchers.IO) { usageDao.clearAll(); refreshAnalyticsAndKb() } }
+
+    fun attachDocumentUri(uri: Uri) {
+        val name = runCatching {
+            getApplication<Application>().contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "document.pdf"
+        importKnowledgeDoc(uri, name)
+    }
 
     fun importKnowledgeDoc(uri: Uri, name: String) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -1092,9 +1104,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             """.trimMargin())
             return
         }
-        if (trimmed.startsWith("/remember ", ignoreCase = true)) {
-            val fact = trimmed.removePrefix("/remember ").trim()
-            saveFact(fact); appendMessage("You", trimmed); appendMessage("Tool", "Remembered: $fact"); return
+        Regex("""(?i)^(?:/remember|remember(?:\s+that)?|yaad\s+rakh(?:na|o)?(?:\s+ki)?|note(?:\s+this)?\s+down(?:\s+that)?|don'?t\s+forget(?:\s+that)?)\s+(.+)$""").find(trimmed)?.let { rm ->
+            val fact = rm.groupValues[1].trim()
+            if (fact.isNotBlank()) { saveFact(fact); appendMessage("You", trimmed); appendMessage("Assistant", "Got it, I'll remember: $fact"); return }
         }
         if (Regex("""(?i)^/re?a?search\s+""").containsMatchIn(trimmed)) { val rq = trimmed.replaceFirst(Regex("""(?i)^/re?a?search\s+"""), "").trim(); appendMessage("You", trimmed); runResearch(rq); return }
         if (trimmed.startsWith("/cloud ", ignoreCase = true) || trimmed.startsWith("ask online ", ignoreCase = true)) {
@@ -1163,7 +1175,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!isLoaded) askCloudForHelp(trimmed)
                 else {
                     _isNavigating.value = true
-                    val webCtx = if (_liveWeb.value && !_offlineOnly.value) CloudHelper.fetchWebText(trimmed) else ""
+                    val webCtx = if (_liveWeb.value && isOnline()) CloudHelper.fetchWebText(trimmed) else ""
                     runNextStep(extraNote = if (webCtx.isNotBlank()) "Live web context:\n$webCtx\n\nAnswer concisely in English." else null)
                 }
             }
@@ -1468,7 +1480,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             TaskAction.GO_APP_HOME -> { val r = svc?.goToAppHome(getApplication(), step.target) ?: "Access off"; appendMessage("Tool", r); true to r }
             TaskAction.WEB_SEARCH_NARRATE -> {
-                val webSnip = if (isOnline()) CloudHelper.fetchWebText(step.target).take(600) else ""
+                if (!isOnline()) return false to "Offline: web search disabled"
+                val webSnip = CloudHelper.fetchWebText(step.target).take(600)
                 val url = "https://www.google.com/search?q=" + Uri.encode(step.target)
                 getApplication<Application>().startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
                 appendMessage("Tool", "Opened Google for: ${step.target}"); delay(3400L)
@@ -1682,6 +1695,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val cleanAcc = accText.lines().filterNot { Regex("""(?i)\b(empty page|scroll bar|navigate up|edit file|more options|pages? visible|download|forward)\b""").containsMatchIn(it) }.joinToString("\n").trim()
                 val resolvedPdf = if (ocrText.length >= 80) ocrText else cleanAcc
                 if (!_floatingMode.value) bringSelfToFront(svc)
+                lastDocumentName = "PDF"; lastDocumentText = resolvedPdf.take(4000)
                 if (resolvedPdf.length < 45) return false to "PDF still loading or unreadable—try Float mode on the open PDF"
                 val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
                 val cleanPdf = resolvedPdf.lines().map { it.trim() }.filter { it.count { c -> c.isLetterOrDigit() && c.code < 128 } >= 3 }.joinToString("\n").ifBlank { resolvedPdf }
@@ -1799,7 +1813,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val cfg = _cloudConfig.value; _isGenerating.value = true
         appendMessage("Cloud (${cfg.provider.label})", "")
         viewModelScope.launch(Dispatchers.IO) {
-            val web = if (_liveWeb.value && screenContext.isNullOrBlank()) CloudHelper.fetchWebText(query) else ""
+            val web = if (_liveWeb.value && isOnline() && screenContext.isNullOrBlank()) CloudHelper.fetchWebText(query) else ""
             val full = buildString {
                 append("You are Ultron (cold, eloquent, darkly witty Android AI). Understand English, Hindi, Punjabi, and Hinglish/Punjabi-Hindi mixes, always reply in English.\n")
                 if (web.isNotBlank()) append("Live web facts:\n$web\nUse these facts accurately.\n")

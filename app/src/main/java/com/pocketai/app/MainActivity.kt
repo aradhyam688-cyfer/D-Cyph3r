@@ -248,7 +248,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
     var showVisionDialog by remember { mutableStateOf(false) }
     val dbgWait by vm.debugWaiting.collectAsState()
     val floatMode by vm.floatingMode.collectAsState()
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> uri?.let { vm.analyzeImageUri(it) } }
+    val attachPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { val mt = context.contentResolver.getType(it).orEmpty(); if (mt.startsWith("image/")) vm.analyzeImageUri(it) else vm.attachDocumentUri(it) } }
     val kbPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.importKnowledgeDoc(it, it.lastPathSegment ?: "doc") } }
     val vlmPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION); vm.saveVisionConfig(vm.visionConfig.value.copy(modelUri = it.toString(), modelName = it.lastPathSegment ?: "VLM")) } }
     val mmprojPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION); vm.saveVisionConfig(vm.visionConfig.value.copy(mmprojUri = it.toString())) } }
@@ -294,16 +294,15 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
     }
 
     var allowAutoSpeak by remember { mutableStateOf(false) }
-    var lastSpokenIdx by remember { mutableStateOf(-1) }
+    var lastSpokenKey by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(1800L); allowAutoSpeak = true }
-    LaunchedEffect(isGenerating, messages.size, allowAutoSpeak) {
-        if (!allowAutoSpeak) { lastSpokenIdx = messages.lastIndex; return@LaunchedEffect }
-        if (!isGenerating && voiceEnabled && messages.lastIndex > lastSpokenIdx) {
-            val last = messages.lastOrNull()
-            if (last != null && (last.role == "Assistant" || last.role.startsWith("Cloud")) && last.text.isNotBlank()) {
-                lastSpokenIdx = messages.lastIndex
-                voice.speak(last.text)
-            }
+    LaunchedEffect(isGenerating, messages.size, messages.lastOrNull()?.text, allowAutoSpeak) {
+        val last = messages.lastOrNull()
+        val key = "${messages.size}:${last?.role}:${last?.text?.hashCode()}"
+        if (!allowAutoSpeak) { lastSpokenKey = key; return@LaunchedEffect }
+        if (!isGenerating && voiceEnabled && last != null && (last.role == "Assistant" || last.role.startsWith("Cloud")) && last.text.isNotBlank() && key != lastSpokenKey) {
+            lastSpokenKey = key
+            voice.speak(last.text)
         }
     }
 
@@ -728,7 +727,6 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                 FilterChip(selected = voiceEnabled, onClick = { voiceEnabled = !voiceEnabled; if (!voiceEnabled) voice.stopSpeaking() }, leadingIcon = { Icon(if (voiceEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff, contentDescription = null, modifier = Modifier.size(16.dp)) }, label = { Text(if (voiceEnabled) "TTS" else "Mute") })
                 FilledTonalIconButton(colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = GlassFill, contentColor = accentColor), modifier = Modifier.border(1.dp, dynBorder, CircleShape), onClick = { showThemeDialog = true }) { Icon(Icons.Rounded.Palette, contentDescription = "Theme") }
                 FilledTonalIconButton(colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = GlassFill, contentColor = accentColor), modifier = Modifier.border(1.dp, dynBorder, CircleShape), onClick = { showPalette = true }) { Icon(Icons.Rounded.Search, contentDescription = "Palette") }
-                FilledTonalIconButton(colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = GlassFill, contentColor = Color.White), modifier = Modifier.border(1.dp, dynBorder, CircleShape), onClick = { imagePicker.launch("image/*") }) { Icon(Icons.Rounded.Image, contentDescription = "OCR/Vision") }
                 IconButton(onClick = { vm.clearChat() }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Clear", tint = Color(0xFFB5B5C2)) }
                 if (activeTask?.status == TaskStatus.RUNNING) {
                     FilledTonalIconButton(onClick = { vm.pauseTask() }) { Icon(Icons.Rounded.Pause, contentDescription = "Pause") }
@@ -745,8 +743,14 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
             LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(messages) { msg ->
                     when (msg.role) {
-                        "You" -> Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            Surface(color = accentColor.copy(alpha = (themeCfg.glassAlpha + 0.06f).coerceAtMost(0.35f)), shape = RoundedCornerShape(dynCorner, dynCorner, 4.dp, dynCorner), border = BorderStroke(1.dp, Brush.linearGradient(listOf(accentColor.copy(alpha = 0.45f), Color(0x18FFFFFF)))), modifier = Modifier.widthIn(max = 300.dp)) {
+                        "You" -> Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = {
+                                (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("D-Cyph3r", msg.text))
+                                android.widget.Toast.makeText(context, "Copied!", android.widget.Toast.LENGTH_SHORT).show()
+                            }, modifier = Modifier.size(26.dp)) { Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = Color(0xFF7A7A88), modifier = Modifier.size(14.dp)) }
+                            IconButton(enabled = !isGenerating && !isNavigating, onClick = { vm.sendMessage(msg.text) }, modifier = Modifier.size(26.dp)) { Icon(Icons.Rounded.Refresh, contentDescription = "Regenerate", tint = accentColor.copy(alpha = 0.85f), modifier = Modifier.size(15.dp)) }
+                            Spacer(Modifier.width(4.dp))
+                            Surface(color = accentColor.copy(alpha = (themeCfg.glassAlpha + 0.06f).coerceAtMost(0.35f)), shape = RoundedCornerShape(dynCorner, dynCorner, 4.dp, dynCorner), border = BorderStroke(1.dp, Brush.linearGradient(listOf(accentColor.copy(alpha = 0.45f), Color(0x18FFFFFF)))), modifier = Modifier.widthIn(max = 260.dp)) {
                                 Text(msg.text, modifier = Modifier.padding(12.dp), color = Color(0xFFF4FFE8), fontSize = androidx.compose.ui.unit.TextUnit(themeCfg.fontSizeSp.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp))
                             }
                         }
@@ -785,6 +789,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
 
             Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (dbgWait) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Button(onClick = { vm.debugStepContinue(true) }) { Text("Step") }; OutlinedButton(onClick = { vm.debugStepContinue(false) }) { Text("Skip") } } }
+                FilledTonalIconButton(colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = GlassFill, contentColor = accentColor), modifier = Modifier.border(1.dp, dynBorder, CircleShape), enabled = !isGenerating && !isNavigating, onClick = { attachPicker.launch(arrayOf("image/*", "application/pdf", "text/*")) }) { Icon(Icons.Rounded.AttachFile, contentDescription = "Attach") }
                 OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(24.dp), placeholder = { Text("Command, question, or Mic") })
                 FilledTonalIconButton(colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = GlassFill, contentColor = Color.White), modifier = Modifier.border(1.dp, dynBorder, CircleShape), enabled = !isGenerating && !isNavigating, onClick = {
                     if (isListening) voice.stopListening()
