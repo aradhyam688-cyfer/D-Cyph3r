@@ -81,7 +81,9 @@ data class VoiceConfig(
     val rate: Float = 0.94f,
     val wakeMode: Boolean = false,
     val langTag: String = "mix",
-    val metallic: Boolean = true
+    val metallic: Boolean = true,
+    val agentName: String = "Ultron",
+    val wakeWord: String = "ultron"
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -348,13 +350,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         rate = prefs.getFloat("voiceRate", 0.94f),
         wakeMode = prefs.getBoolean("wakeMode", false),
         langTag = prefs.getString("langTag", "mix") ?: "mix",
-        metallic = prefs.getBoolean("metallic", true)
+        metallic = prefs.getBoolean("metallic", true),
+        agentName = prefs.getString("agentName", "Ultron") ?: "Ultron",
+        wakeWord = prefs.getString("wakeWord", "ultron") ?: "ultron"
     )
 
-    fun saveVoiceConfig(voiceName: String, pitch: Float, rate: Float, wakeMode: Boolean, langTag: String, metallic: Boolean) {
+    fun saveVoiceConfig(voiceName: String, pitch: Float, rate: Float, wakeMode: Boolean, langTag: String, metallic: Boolean, agentName: String = _voiceConfig.value.agentName, wakeWord: String = _voiceConfig.value.wakeWord) {
+        val an = agentName.trim().ifBlank { "Ultron" }; val ww = wakeWord.trim().lowercase().ifBlank { "ultron" }
         prefs.edit().putString("voiceName", voiceName).putFloat("voicePitch", pitch).putFloat("voiceRate", rate)
-            .putBoolean("wakeMode", wakeMode).putString("langTag", langTag).putBoolean("metallic", metallic).apply()
-        _voiceConfig.value = VoiceConfig(voiceName, pitch, rate, wakeMode, langTag, metallic)
+            .putBoolean("wakeMode", wakeMode).putString("langTag", langTag).putBoolean("metallic", metallic)
+            .putString("agentName", an).putString("wakeWord", ww).apply()
+        _voiceConfig.value = VoiceConfig(voiceName, pitch, rate, wakeMode, langTag, metallic, an, ww)
     }
 
     private fun updateTask(transform: (AgentTask) -> AgentTask) {
@@ -1062,7 +1068,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     return listOf(PlannedStep(TaskAction.OPEN_APP, "YouTube"), PlannedStep(TaskAction.DOOMSCROLL))
                 lowerAll.contains("youtube") && contentWords.isNotEmpty() ->
                     return listOf(PlannedStep(TaskAction.OPEN_APP, "YouTube"), PlannedStep(TaskAction.SEARCH, contentWords.joinToString(" ")))
-                (lowerAll.contains("pdf") || lowerAll.contains("link")) && contentWords.isNotEmpty() -> {
+                (lowerAll.contains("pdf") || lowerAll.contains("link")) && Regex("""\b(open|find|show|get|fetch|sent|whatsapp|wa)\b""").containsMatchIn(lowerAll) && contentWords.isNotEmpty() -> {
                     val act = if (lowerAll.contains("link")) TaskAction.FIND_OPEN_LINK else TaskAction.FIND_OPEN_PDF
                     return listOf(PlannedStep(TaskAction.OPEN_APP, "WhatsApp"), PlannedStep(TaskAction.TAP_TARGET, contentWords.first()), PlannedStep(act))
                 }
@@ -1890,7 +1896,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             val web = if (_liveWeb.value && isOnline() && screenContext.isNullOrBlank()) CloudHelper.fetchWebText(query) else ""
             val full = buildString {
-                append("You are Ultron (cold, eloquent, darkly witty Android AI). Current date & time: ${java.text.SimpleDateFormat("EEEE, d MMM yyyy, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date())}. Understand English, Hindi, Punjabi, and Hinglish/Punjabi-Hindi mixes, always reply in English.\n")
+                append("You are ${_voiceConfig.value.agentName} (cold, eloquent, darkly witty Android AI). Current date & time: ${java.text.SimpleDateFormat("EEEE, d MMM yyyy, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date())}. Understand English, Hindi, Punjabi, and Hinglish/Punjabi-Hindi mixes, always reply in English.\n")
                 if (web.isNotBlank()) append("Live web facts:\n$web\nUse these facts accurately.\n")
                 val rc = buildRecentContext(6, 250); if (rc.isNotBlank()) append("$rc\n")
                 if (!screenContext.isNullOrBlank()) append("Screen context:\n$screenContext\n")
@@ -2018,7 +2024,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else -> ""
         }
         val factsBlock = (if (cachedFacts.isNotEmpty()) "\nKnown user facts:\n" + cachedFacts.joinToString("\n") { "- $it" } else "") + kbBlock
-        val baseSys = _modelConfig.value.systemPrompt.ifBlank { "You are Ultron, a cold, calculating, hyper-intelligent synthetic AI—eloquent, imperious, darkly witty. Understand English, Hindi, Punjabi, and Hinglish, and ALWAYS reply in English. Give balanced, 3 to 5 sentence replies when conversing." }
+        val baseSys = _modelConfig.value.systemPrompt.ifBlank { "You are ${_voiceConfig.value.agentName}, a cold, calculating, hyper-intelligent synthetic AI—eloquent, imperious, darkly witty. Understand English, Hindi, Punjabi, and Hinglish, and ALWAYS reply in English. Give balanced, 3 to 5 sentence replies when conversing." }
         val isPureText = (extraNote != null && !extraNote.startsWith("Previous tool result:")) || _activeProfile.value in listOf("Study Tutor", "Coder") || _fastAuto.value
         val toolsBlock = if (isPureText) "" else "\nAvailable tools (emit exact tag only when needed):\n[TOOL: open_app|package=<pkg>]\n[TOOL: tap|id=<number>]\n[TOOL: type_text|id=<number>|text=<value>]\n[TOOL: scroll|direction=<up|down|left|right>]\n[TOOL: back]\n[TOOL: read_screen]\n[TOOL: save_memory|fact=<text>]$screenBlock"
         val nowStr = "\nCurrent date & time: ${java.text.SimpleDateFormat("EEEE, d MMM yyyy, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date())}"

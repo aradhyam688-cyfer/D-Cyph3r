@@ -32,6 +32,7 @@ class VoiceController(
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var wakeMode = false
+    private var wakeWord = prefs.getString("wakeWord", "ultron") ?: "ultron"
     private var sttLangTag = prefs.getString("lang", "mix") ?: "mix"
     var useNeuralVoice = prefs.getBoolean("use_neural", false)
     var neuralVoiceId = prefs.getString("neural_id", "vits-piper-en_GB-alan-medium") ?: "vits-piper-en_GB-alan-medium"
@@ -89,7 +90,8 @@ class VoiceController(
     fun getAvailableVoices(): List<String> =
         if (!ttsReady) emptyList() else tts?.voices?.filter { !it.isNetworkConnectionRequired }?.map { it.name }?.sorted() ?: emptyList()
 
-    fun applyVoiceSettings(voiceName: String, pitch: Float, rate: Float, langTag: String, metallic: Boolean) {
+    fun applyVoiceSettings(voiceName: String, pitch: Float, rate: Float, langTag: String, metallic: Boolean, customWake: String = wakeWord) {
+        wakeWord = customWake.trim().lowercase().ifBlank { "ultron" }; prefs.edit().putString("wakeWord", wakeWord).apply()
         savedVoiceName = voiceName; savedPitch = pitch.coerceIn(0.5f, 1.5f); savedRate = rate.coerceIn(0.6f, 1.5f)
         sttLangTag = langTag.ifBlank { "mix" }; metallicMode = metallic
         prefs.edit().putString("voiceName", savedVoiceName).putFloat("pitch", savedPitch)
@@ -129,8 +131,8 @@ class VoiceController(
                             val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
                             if (!text.isNullOrBlank()) {
                                 if (wakeMode) {
-                                    if (text.lowercase().contains("ultron")) {
-                                        val cmd = text.replaceFirst(Regex("""(?i)^.*?\b(?:hey\s+)?ultron[,:\s]*"""), "").trim()
+                                    if (text.lowercase().contains(wakeWord)) {
+                                        val cmd = text.replaceFirst(Regex("(?i)^.*?\\b(?:hey\\s+)?" + Regex.escape(wakeWord) + "[,:\\s]*"), "").trim()
                                         if (cmd.isNotEmpty()) onResult(cmd) else speak("I am listening.")
                                     }
                                 } else onResult(text)

@@ -283,7 +283,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
         )
     }
 
-    LaunchedEffect(voiceCfg) { voice.applyVoiceSettings(voiceCfg.voiceName, voiceCfg.pitch, voiceCfg.rate, voiceCfg.langTag, voiceCfg.metallic) }
+    LaunchedEffect(voiceCfg) { voice.applyVoiceSettings(voiceCfg.voiceName, voiceCfg.pitch, voiceCfg.rate, voiceCfg.langTag, voiceCfg.metallic, voiceCfg.wakeWord) }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
@@ -439,6 +439,8 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
         var pitch by remember { mutableStateOf(voiceCfg.pitch) }
         var rate by remember { mutableStateOf(voiceCfg.rate) }
         var wake by remember { mutableStateOf(voiceCfg.wakeMode) }
+        var agentName by remember { mutableStateOf(voiceCfg.agentName) }
+        var wakeWord by remember { mutableStateOf(voiceCfg.wakeWord) }
         var langTag by remember { mutableStateOf(voiceCfg.langTag) }
         var metallic by remember { mutableStateOf(voiceCfg.metallic) }
         val appCtx = androidx.compose.ui.platform.LocalContext.current
@@ -456,7 +458,11 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                 Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = wake, onCheckedChange = { wake = it })
-                        Text("Wake mode (\"Ultron\")")
+                        Text("Wake mode (\"$wakeWord\")")
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(value = agentName, onValueChange = { agentName = it }, label = { Text("Agent Name") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = wakeWord, onValueChange = { wakeWord = it }, label = { Text("Wake Word") }, singleLine = true, modifier = Modifier.weight(1f))
                     }
                     Text("Pitch: ${"%.2f".format(pitch)}")
                     Slider(value = pitch, onValueChange = { pitch = it }, valueRange = 0.6f..1.4f)
@@ -516,7 +522,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
             },
             confirmButton = {
                 Button(onClick = {
-                    voice.setCustomEndpoint(useCustomEp, customEpUrl); voice.setNeuralVoice(useNeural, neuralId, rate); vm.saveVoiceConfig(selVoice, pitch, rate, wake, langTag, metallic); voice.applyVoiceSettings(selVoice, pitch, rate, langTag, metallic)
+                    voice.setCustomEndpoint(useCustomEp, customEpUrl); voice.setNeuralVoice(useNeural, neuralId, rate); vm.saveVoiceConfig(selVoice, pitch, rate, wake, langTag, metallic, agentName, wakeWord); voice.applyVoiceSettings(selVoice, pitch, rate, langTag, metallic, wakeWord)
                     val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                     if (wake && !hasMic) micPermLauncher.launch(Manifest.permission.RECORD_AUDIO) else voice.setWakeMode(wake)
                     showVoiceDialog = false
@@ -633,9 +639,11 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                     ColorWheelPicker(selectedColor = Color(selAccent), onColorChange = { c -> selAccent = c.toArgb().toLong() and 0xFFFFFFFFL })
                     Text("Background")
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0 to "Glass", 1 to "AMOLED", 2 to "Slate").forEach { (id, lbl) ->
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0 to "Glass", 1 to "AMOLED", 2 to "Slate", 3 to "Crimson", 4 to "Aurora", 5 to "Ocean", 6 to "Ember").forEach { (id, lbl) ->
                             FilterChip(selected = selBg == id, onClick = { selBg = id }, label = { Text(lbl) })
                         }
+                    }
                     }
                     Text("Glow Intensity")
                     Slider(value = glow, onValueChange = { glow = it }, valueRange = 0f..0.45f)
@@ -663,7 +671,14 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(bgColor)) {
+    val bgBrush = when (themeCfg.bgMode) {
+        3 -> Brush.verticalGradient(listOf(Color(0xFF280710), Color(0xFF0A0408), Color(0xFF000000)))
+        4 -> Brush.verticalGradient(listOf(Color(0xFF052420), Color(0xFF0D0824), Color(0xFF050508)))
+        5 -> Brush.verticalGradient(listOf(Color(0xFF071B36), Color(0xFF060B18), Color(0xFF020408)))
+        6 -> Brush.verticalGradient(listOf(Color(0xFF2E1205), Color(0xFF12060A), Color(0xFF050304)))
+        else -> Brush.verticalGradient(listOf(bgColor, bgColor))
+    }
+    Box(modifier = Modifier.fillMaxSize().background(bgBrush)) {
         Box(modifier = Modifier.size(260.dp).offset(x = (-60).dp, y = 40.dp).background(Brush.radialGradient(listOf(Color(0x28FFFFFF), Color.Transparent)), CircleShape))
         Box(modifier = Modifier.size(220.dp).align(Alignment.BottomEnd).offset(x = 50.dp, y = (-80).dp).background(Brush.radialGradient(listOf(accentColor.copy(alpha = themeCfg.glowIntensity), Color.Transparent)), CircleShape))
 

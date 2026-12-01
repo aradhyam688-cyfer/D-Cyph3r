@@ -16,7 +16,7 @@ class WakeWordService : Service() {
         )
         val notif = Notification.Builder(this, chId)
             .setContentTitle("D-Cyph3r Wake Mode")
-            .setContentText("Listening for \"Ultron\"...")
+            .setContentText("Listening for \"${getSharedPreferences("pocketai_voice", MODE_PRIVATE).getString("wakeWord", "ultron")}\"...")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .build()
         startForeground(102, notif)
