@@ -838,7 +838,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val queries = planSearchQueries(topic, defaultQueries)
             appendMessage("Tool", "Searching web for:\n- ${queries.joinToString("\n- ")}")
             val gathered = linkedSetOf<String>()
-            val deepPages = CloudHelper.fetchDeepResearchPages(queries.first(), 4)
+            val deepPages = CloudHelper.fetchDeepResearchPages(queries.first(), 2)
             deepPages.forEach { (url, body) -> gathered.add("[$url] $body") }
             for (q in queries) {
                 checkThermalBatterySafe()?.let { w -> _isGenerating.value = false; appendMessage("Tool", w); return@launch }
@@ -1190,7 +1190,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 |• Gestures: "zoom in/out", "scroll up/down", "go home in whatsapp"
                 |
                 |[AI & Web Features] (Needs: GGUF Model OR Cloud AI; Web ON for live facts)
-                |• Document / PDF Q&A: "solve question 12 on screen", "summarise this pdf" (Needs: Accessibility + Model/Cloud)
+                |• Document / PDF Q&A: "summarise this pdf", "people on duty" (auto-replies in Hinglish for Hindi docs)
                 |• Live Web Facts: Toggle Web ON for real-time facts in any answer
                 |
                 |[Voice & Device Controls]
@@ -2059,7 +2059,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val lowCtxKb = _modelConfig.value.contextLength <= 600
         val safeKb = when { kbBlock.count { it.code > 127 } > 25 -> kbBlock.take(if (lowCtxKb) 340 else 520); lowCtxKb -> kbBlock.take(800); else -> kbBlock.take(1100) }
-        val factsBlock = if (extraNote != null && !extraNote.startsWith("Previous tool result:")) "" else (if (cachedFacts.isNotEmpty()) "\nKnown user facts:\n" + cachedFacts.joinToString("\n") { "- $it" } else "")
+        val factsBlock = if (extraNote != null && !extraNote.startsWith("Previous tool result:")) "" else (if (cachedFacts.isNotEmpty()) "\nKnown user facts:\n" + cachedFacts.takeLast(4).joinToString("\n") { "- $it" } else "")
         val baseSys = if (safeKb.isNotBlank() || extraNote?.contains("Hinglish") == true) "You are ${_voiceConfig.value.agentName}. Answer accurately using ONLY the provided text." else _modelConfig.value.systemPrompt.ifBlank { "You are ${_voiceConfig.value.agentName}, a cold, calculating, hyper-intelligent synthetic AI—eloquent, imperious, darkly witty. Understand English, Hindi, Punjabi, and Hinglish, and ALWAYS reply in English. Give balanced, 3 to 5 sentence replies when conversing." }
         val isPureText = (extraNote != null && !extraNote.startsWith("Previous tool result:")) || _activeProfile.value in listOf("Study Tutor", "Coder") || _fastAuto.value
         val skipHistoryInExtra = extraNote != null && !extraNote.startsWith("Previous tool result:")

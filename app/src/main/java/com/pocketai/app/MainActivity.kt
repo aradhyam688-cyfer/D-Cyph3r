@@ -717,7 +717,11 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                     Surface(color = GlassFill, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Changelog", style = MaterialTheme.typography.titleMedium, color = accentColor)
-                            Text("v3.1 — Ultron EQ, Rich Math/Markdown, /research, Crash Log & Safe Streaming", color = Color.White)
+                            Text("v3.2 — Hinglish Hindi-Doc Summaries, Safe /research & Context Fix
+• Hindi/Devanagari PDF summaries & answers now reply in Hinglish for 3x longer output
+• Fixed double KB injection + capped facts & /research to 2 deep pages for stability
+
+v3.1 — Ultron EQ, Rich Math/Markdown, /research, Crash Log & Safe Streaming", color = Color.White)
                             Text("• Offloaded Accessibility scans off main thread + added Ultra-Light/Balanced/Max presets\n• Upgraded Ultron metallic DSP voice + persistent settings\n• Added Mix (Hinglish + Punjabi + Hindi) voice & script normalizer\n• Added Call <contact> (WhatsApp or Phone), date-aware WhatsApp links, and incoming message summarizer\n• Added Live Web Facts, categorized /help, Auto Chat-Templates & Theme Colors\n• Added PDF Summary (on-screen & WhatsApp), online/offline topic summarise, & emoji typing", style = MaterialTheme.typography.bodySmall, color = Color(0xFFB5B5C2))
                         }
                     }
