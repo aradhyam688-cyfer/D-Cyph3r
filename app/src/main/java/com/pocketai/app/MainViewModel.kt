@@ -325,7 +325,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadModelConfig() = ModelConfig(
-        contextLength = prefs.getInt("ctxLen", 1024),
+        contextLength = prefs.getInt("ctxLen", 512),
         historyTurns = prefs.getInt("histTurns", 6),
         temperature = prefs.getFloat("temp", 0.7f),
         topP = prefs.getFloat("topP", 0.9f),
@@ -617,7 +617,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val hasNonAscii = cleanTxt.count { it.code > 127 } > 40
             val lowCtx = _modelConfig.value.contextLength <= 600
             val cap = when { useCloud -> 2400; hasNonAscii && lowCtx -> 320; hasNonAscii -> 550; lowCtx -> 750; else -> 1200 }
-            val prompt = if (Regex("""(?i)\b(summari[sz]e|summary)\b""").containsMatchIn(query)) "Summarize this document cleanly using 4-5 bullets (Title/Issuer, People/Subject, Dates/Duration, Purpose/Action). Do not copy raw text blocks:\n${cleanTxt.take(cap)}" else "Solve ONLY '$query' step-by-step using ONLY the exact numbers/text below. Do NOT invent or repeat other questions:\n${qSlice.take(cap)}"
+            val hiRule = if (cleanTxt.count { it.code > 127 } > 25) " Reply ONLY in Hinglish (Hindi in Roman/English letters, NO Devanagari script)." else ""
+            val prompt = if (Regex("""(?i)\b(summari[sz]e|summary)\b""").containsMatchIn(query)) "Summarize cleanly in 4-5 bullets (Title, People, Dates, Purpose).$hiRule\n${cleanTxt.take(cap)}" else "Answer ONLY '$query'.$hiRule\n${qSlice.take(cap)}"
             if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) {
                 val cfg = _cloudConfig.value
                 onAnswer(runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, prompt) }.getOrDefault("Cloud error"))
@@ -705,6 +706,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val txt = KnowledgeHelper.extractDocText(getApplication(), uri, name)
             val chunks = KnowledgeHelper.chunkText(name, txt)
             if (chunks.isEmpty()) { appendMessage("Tool", "No readable text found in $name"); return@launch }
+            lastDocumentName = name; lastDocumentText = txt.take(24000)
             knowledgeDao.deleteDoc(name)
             knowledgeDao.insertAll(chunks)
             refreshAnalyticsAndKb()
@@ -994,7 +996,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val wantsSummarize = Regex("""(?i)\b(?:summari[sz]e|summary|read|what\s+did)\b""").containsMatchIn(lowerAll) &&
             Regex("""(?i)\b(?:message|messages|msg|sent|send)\b""").containsMatchIn(lowerAll)
         if (wantsSummarize) {
-            val dateF = Regex("""\\b(today|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\\d{1,2}\\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\\s+\\d{2,4})?)\\b""").find(lowerAll)?.groupValues?.get(1).orEmpty()
+            val dateF = Regex("""\b(today|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+\d{2,4})?)\b""").find(lowerAll)?.groupValues?.get(1).orEmpty()
             val rawP = Regex("""(?i)\b(?:message|messages|msg)\s+([a-zA-Z0-9._-]+?)\s+(?:sent|send)\b""").find(input)?.groupValues?.get(1)
                 ?: Regex("""(?i)\b(?:what\s+did|from)\s+([a-zA-Z0-9._-]+?)(?:\s+(?:sent|send)|$)""").find(input)?.groupValues?.get(1)
                 ?: Regex("""(?i)\b([a-zA-Z0-9._-]+?)'s\s+(?:last|latest)?\s*(?:message|messages|msg)\b""").find(input)?.groupValues?.get(1)
@@ -1025,7 +1027,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return listOf(
                     PlannedStep(TaskAction.OPEN_APP, target = "WhatsApp"),
                     PlannedStep(TaskAction.TAP_TARGET, target = person),
-                    PlannedStep(finalAction, extra = listOfNotNull(Regex("""\\b(today|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\\d{1,2}\\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\\s+\\d{2,4})?)\\b""").find(lowerAll)?.groupValues?.get(1), listOf("instagram", "youtube", "github", "facebook", "spotify", "reddit").firstOrNull { lowerAll.contains(it) }, linkOrd?.let { "#$it" }).joinToString("|"))
+                    PlannedStep(finalAction, extra = listOfNotNull(Regex("""\b(today|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+\d{2,4})?)\b""").find(lowerAll)?.groupValues?.get(1), listOf("instagram", "youtube", "github", "facebook", "spotify", "reddit").firstOrNull { lowerAll.contains(it) }, linkOrd?.let { "#$it" }).joinToString("|"))
                 )
             }
         }
@@ -1803,7 +1805,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (resolvedPdf.length < 45) return false to "PDF still loading or unreadable—try Float mode on the open PDF"
                 val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
                 val cleanPdf = resolvedPdf.lines().map { it.trim() }.filter { it.count { c -> c.isLetterOrDigit() } >= 3 }.joinToString("\n").ifBlank { resolvedPdf }
-                val prompt = "Summarize this document cleanly using 4-5 bullets (Title/Issuer, People/Subject, Dates/Duration, Purpose/Action). Do not copy raw text blocks:\n${cleanPdf.take(if (useCloud) 2400 else if (cleanPdf.count { it.code > 127 } > 40) 550 else 1200)}"
+                val isHiPdf = cleanPdf.count { it.code > 127 } > 25
+                val hiRule = if (isHiPdf) " Reply ONLY in Hinglish (Hindi in Roman/English letters, NO Devanagari script)." else ""
+                val cap = if (useCloud) 2400 else if (isHiPdf) 380 else 1200
+                val prompt = "Summarize cleanly in 4-5 bullets (Title, People, Dates, Purpose).$hiRule\n${cleanPdf.take(cap)}"
                 if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
                 else if (isLoaded) { _isNavigating.value = true; activeGoal = "Summarize PDF"; runNextStep(extraNote = prompt) }
                 else appendMessage("Assistant", resolvedPdf.lines().take(8).joinToString("\n"))
@@ -2024,7 +2029,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun runNextStep(extraNote: String?) {
         if (!_isNavigating.value || !isLoaded || isModelLoading) { _isGenerating.value = false; return }
         _isGenerating.value = true
-        val histCap = if (safeKb.isNotBlank() || activeGoal.contains("chapter", true) || activeGoal.contains("ch ", true)) 1 else _modelConfig.value.historyTurns.coerceIn(1, 12)
+        val histCap = if (lastDocumentText.isNotBlank() && Regex("""(?i)\b(?:chapter|ch|names?|people|doc|pdf|question)\b""").containsMatchIn(activeGoal)) 1 else _modelConfig.value.historyTurns.coerceIn(1, 12)
         val historyTurns = _messages.value.filter { (it.role == "You" || it.role == "Assistant") && it.text.isNotBlank() }.takeLast(histCap).map { if (it.role == "Assistant" && it.text.trimStart().startsWith("Subject:")) it.copy(text = "[Previous email draft]") else it }
         appendMessage("Assistant", "") { id -> currentAssistantMsgId = id }
         viewModelScope.launch(Dispatchers.IO) {
@@ -2085,7 +2090,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             else -> {
                 sb.append("<|im_start|>system\n$sysFull<|im_end|>\n")
-                if (extraNote == null) { for (i in historyTurns.indices) { val msg = historyTurns[i]; val txt = if (i == historyTurns.lastIndex && msg.role == "You" && safeKb.isNotBlank()) "${safeKb.trim()}\n\nQuestion: ${msg.text}" else msg.text; sb.append("<|im_start|>${if (msg.role == "You") "user" else "assistant"}\n$txt<|im_end|>\n") } }
+                if (extraNote == null) { for (i in historyTurns.indices) { val msg = historyTurns[i]; val txt = if (i == historyTurns.lastIndex && msg.role == "You" && safeKb.isNotBlank()) "${safeKb.trim()}${if (safeKb.count { it.code > 127 } > 25) "\n(Reply ONLY in Hinglish/Roman letters, NO Devanagari)" else ""}\n\nQuestion: ${msg.text}" else msg.text; sb.append("<|im_start|>${if (msg.role == "You") "user" else "assistant"}\n$txt<|im_end|>\n") } }
                 else sb.append("<|im_start|>user\n${if (extraNote.startsWith("Previous tool result:") && !skipHistoryInExtra) buildRecentContext(4, 180) else ""}\nGoal: $activeGoal\n$extraNote<|im_end|>\n")
                 sb.append("<|im_start|>assistant\n")
             }

@@ -292,7 +292,7 @@ class PocketAccessibilityService : AccessibilityService() {
                 if (t.isNotEmpty()) parts.add(t)
             }
         }
-        return parts.joinToString(" ").take(80)
+        return parts.joinToString(" ").take(220)
     }
 
 
@@ -770,7 +770,7 @@ class PocketAccessibilityService : AccessibilityService() {
         val matches = obs.elements
             .filter { el ->
                 val leftM = el.bounds.left; val rightM = w - el.bounds.right
-                val isIncoming = leftM < w * 0.28 && rightM > leftM + 10 && !el.displayLabel.trimStart().startsWith("You ", true) && !el.displayLabel.trimStart().startsWith("You ", true)
+                val isIncoming = leftM < w * 0.28 && rightM > leftM + 10 && !el.displayLabel.trimStart().startsWith("You ", true)
                 !el.isEditable && isIncoming && urlRegex.containsMatchIn(el.displayLabel) &&
                     (range == null || (el.bounds.top >= range.first && el.bounds.bottom <= range.second))
             }
