@@ -981,7 +981,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val wantsSummarize = Regex("""(?i)\b(?:summari[sz]e|summary|read|what\s+did)\b""").containsMatchIn(lowerAll) &&
             Regex("""(?i)\b(?:message|messages|msg|sent|send)\b""").containsMatchIn(lowerAll)
         if (wantsSummarize) {
-            val dateF = Regex("""\b(today|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b""").find(lowerAll)?.groupValues?.get(1).orEmpty()
+            val dateF = Regex("""\\b(today|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\\d{1,2}\\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\\s+\\d{2,4})?)\\b""").find(lowerAll)?.groupValues?.get(1).orEmpty()
             val rawP = Regex("""(?i)\b(?:message|messages|msg)\s+([a-zA-Z0-9._-]+?)\s+(?:sent|send)\b""").find(input)?.groupValues?.get(1)
                 ?: Regex("""(?i)\b(?:what\s+did|from)\s+([a-zA-Z0-9._-]+?)(?:\s+(?:sent|send)|$)""").find(input)?.groupValues?.get(1)
                 ?: Regex("""(?i)\b([a-zA-Z0-9._-]+?)'s\s+(?:last|latest)?\s*(?:message|messages|msg)\b""").find(input)?.groupValues?.get(1)
@@ -1012,7 +1012,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return listOf(
                     PlannedStep(TaskAction.OPEN_APP, target = "WhatsApp"),
                     PlannedStep(TaskAction.TAP_TARGET, target = person),
-                    PlannedStep(finalAction, extra = listOfNotNull(Regex("""\b(today|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b""").find(lowerAll)?.groupValues?.get(1), listOf("instagram", "youtube", "github", "facebook", "spotify", "reddit").firstOrNull { lowerAll.contains(it) }, linkOrd?.let { "#$it" }).joinToString("|"))
+                    PlannedStep(finalAction, extra = listOfNotNull(Regex("""\\b(today|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\\d{1,2}\\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\\s+\\d{2,4})?)\\b""").find(lowerAll)?.groupValues?.get(1), listOf("instagram", "youtube", "github", "facebook", "spotify", "reddit").firstOrNull { lowerAll.contains(it) }, linkOrd?.let { "#$it" }).joinToString("|"))
                 )
             }
         }
@@ -1641,14 +1641,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             TaskAction.FIND_OPEN_LINK -> {
                 val a = svc ?: return false to "Accessibility off"
                 if (!a.isInsideChat()) { delay(700L); if (!a.isInsideChat()) return false to "Not inside a chat" }
-                val dSet = setOf("today","yesterday","monday","tuesday","wednesday","thursday","friday","saturday","sunday")
+                val dRe = Regex("""^(?:today|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{1,2}\s+[a-z]{3,9}(?:\s+\d{2,4})?)$""", RegexOption.IGNORE_CASE)
                 val parts = step.extra.split("|").filter { it.isNotBlank() }
-                val df = parts.firstOrNull { it.lowercase() in dSet }.orEmpty()
+                val df = parts.firstOrNull { dRe.matches(it) }.orEmpty()
                 val linkIdx = (parts.firstOrNull { it.startsWith("#") }?.drop(1)?.toIntOrNull() ?: 1).coerceAtLeast(1)
-                val kf = parts.firstOrNull { it.lowercase() !in dSet && !it.startsWith("#") }.orEmpty()
+                val kf = parts.firstOrNull { !dRe.matches(it) && !it.startsWith("#") }.orEmpty()
                 val collected = linkedMapOf<String, UiElement>()
                 var prevScr = ""; var sameScr = 0
-                for (attempt in 0 until 50) {
+                val maxS = if (df.any { it.isDigit() }) 150 else 50
+                for (attempt in 0 until maxS) {
                     if (!_isNavigating.value) return false to "Cancelled"
                     a.findLinksInChat(df, kf).forEach { el -> collected.putIfAbsent(el.displayLabel, el) }
                     if (collected.size >= linkIdx) break
@@ -1669,7 +1670,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!svc!!.isInsideChat()) { delay(700L); if (!svc.isInsideChat()) return false to "Not inside a chat" }
                 var pdfs: List<UiElement> = emptyList()
                 var prevP = ""; var sameP = 0
-                for (attempt in 0 until 40) { if (!_isNavigating.value) return false to "Cancelled"; pdfs = svc.findPdfDocuments(); if (pdfs.isNotEmpty()) break; val curP = svc.getCompressedScreen(); if (curP == prevP) { sameP++; if (sameP >= 2) break } else sameP = 0; prevP = curP; svc.scrollGentleUp(); delay(850L) }
+                for (attempt in 0 until 40) { if (!_isNavigating.value) return false to "Cancelled"; val dPdf = step.extra.split("|").firstOrNull { it.isNotBlank() && !it.startsWith("#") }.orEmpty()
+                    pdfs = svc.findPdfDocuments(dPdf); if (pdfs.isNotEmpty()) break; val curP = svc.getCompressedScreen(); if (curP == prevP) { sameP++; if (sameP >= 2) break } else sameP = 0; prevP = curP; svc.scrollGentleUp(); delay(850L) }
                 if (pdfs.isEmpty()) return false to "No PDF found in this chat"
                 val latest = pdfs.first(); val tapRes = svc.tap(latest.id); appendMessage("Tool", "Opening latest PDF: ${latest.displayLabel.take(45)}"); delay(1200L)
                 val st = svc.checkFileStatusMessage()

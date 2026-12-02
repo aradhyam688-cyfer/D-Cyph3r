@@ -426,9 +426,11 @@ class PocketAccessibilityService : AccessibilityService() {
     }
 
 
-    fun findPdfDocuments(): List<UiElement> {
+    fun findPdfDocuments(dateFilter: String = ""): List<UiElement> {
         val obs = observeScreen(140)
         val w = resources.displayMetrics.widthPixels
+        val range = findDateDividerBounds(w, dateFilter)
+        if (dateFilter.isNotBlank() && range == null) return emptyList()
         return obs.elements.filter { el ->
             val l = el.displayLabel.lowercase()
             val leftM = el.bounds.left; val rightM = w - el.bounds.right
@@ -436,7 +438,7 @@ class PocketAccessibilityService : AccessibilityService() {
             val isIncoming = leftM < w * 0.30 && rightM > leftM + 8
             !el.isEditable && isWideCard && isIncoming &&
                 !l.contains("forward") &&
-                (l.contains(".pdf") || Regex("""(?i)\b(?:kb|mb|pages?)\s*•\s*pdf\b""").containsMatchIn(l))
+                (l.contains(".pdf") || Regex("""(?i)\b(?:kb|mb|pages?)\s*•\s*pdf\b""").containsMatchIn(l)) && (range == null || (el.bounds.top >= range.first && el.bounds.bottom <= range.second))
         }.sortedByDescending { it.bounds.bottom }
     }
     private fun findPdfDocumentsLegacyUnused(): List<UiElement> {
