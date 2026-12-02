@@ -602,9 +602,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (txt.length < 25) { onAnswer("Could not read text from this PDF/screen."); return@launch }
             lastDocumentName = "Screen/PDF"; lastDocumentText = txt.take(4000)
             val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
-            val cleanTxt = txt.lines().map { it.trim() }.filter { it.count { c -> c.isLetterOrDigit() && c.code < 128 } >= 3 }.joinToString("\n").ifBlank { txt }
+            val cleanTxt = txt.lines().map { it.trim() }.filter { it.count { c -> c.isLetterOrDigit() } >= 3 }.joinToString("\n").ifBlank { txt }
             val cap = if (useCloud) 2400 else 1200
-            val prompt = if (Regex("""(?i)\b(summari[sz]e|summary)\b""").containsMatchIn(query)) "Extract the key facts from this document in 4-6 concise bullet points in English. State ONLY clear, readable English/numeric facts (dates, names/counts, IDs/letter numbers, purpose). Completely ignore garbled OCR fragments or random symbols, and never just say details are provided:\n${cleanTxt.take(cap)}" else "Answer '$query' concisely using this text (state exact dates, numbers, and names):\n${cleanTxt.take(cap)}"
+            val prompt = if (Regex("""(?i)\b(summari[sz]e|summary)\b""").containsMatchIn(query)) "Summarize this document cleanly using 4-5 bullets (Title/Issuer, People/Subject, Dates/Duration, Purpose/Action). Do not copy raw text blocks:\n${cleanTxt.take(cap)}" else "Answer '$query' concisely using this text (state exact dates, numbers, and names):\n${cleanTxt.take(cap)}"
             if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) {
                 val cfg = _cloudConfig.value
                 onAnswer(runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, prompt) }.getOrDefault("Cloud error"))
@@ -1789,8 +1789,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 lastDocumentName = "PDF"; lastDocumentText = resolvedPdf.take(4000)
                 if (resolvedPdf.length < 45) return false to "PDF still loading or unreadable—try Float mode on the open PDF"
                 val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
-                val cleanPdf = resolvedPdf.lines().map { it.trim() }.filter { it.count { c -> c.isLetterOrDigit() && c.code < 128 } >= 3 }.joinToString("\n").ifBlank { resolvedPdf }
-                val prompt = "Extract the key facts from this document in 4-6 concise bullet points in English. State ONLY clear, readable English/numeric facts (dates, names/counts, IDs/letter numbers, purpose). Completely ignore garbled OCR fragments or random symbols, and never just say details are provided:\n${cleanPdf.take(if (useCloud) 2400 else if (cleanPdf.count { it.code > 127 } > 40) 550 else 1200)}"
+                val cleanPdf = resolvedPdf.lines().map { it.trim() }.filter { it.count { c -> c.isLetterOrDigit() } >= 3 }.joinToString("\n").ifBlank { resolvedPdf }
+                val prompt = "Summarize this document cleanly using 4-5 bullets (Title/Issuer, People/Subject, Dates/Duration, Purpose/Action). Do not copy raw text blocks:\n${cleanPdf.take(if (useCloud) 2400 else if (cleanPdf.count { it.code > 127 } > 40) 550 else 1200)}"
                 if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
                 else if (isLoaded) { _isNavigating.value = true; activeGoal = "Summarize PDF"; runNextStep(extraNote = prompt) }
                 else appendMessage("Assistant", resolvedPdf.lines().take(8).joinToString("\n"))
