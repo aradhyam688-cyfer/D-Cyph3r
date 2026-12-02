@@ -18,7 +18,7 @@ object KnowledgeHelper {
                 val pages = minOf(renderer.pageCount, 25)
                 for (i in 0 until pages) {
                     val page = renderer.openPage(i)
-                    val bmp = Bitmap.createBitmap((page.width * 1.5f).toInt().coerceAtLeast(400), (page.height * 1.5f).toInt().coerceAtLeast(400), Bitmap.Config.ARGB_8888)
+                    val bmp = Bitmap.createBitmap((page.width * 2.0f).toInt().coerceAtLeast(400), (page.height * 2.0f).toInt().coerceAtLeast(400), Bitmap.Config.ARGB_8888)
                     bmp.eraseColor(android.graphics.Color.WHITE)
                     page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                     page.close()

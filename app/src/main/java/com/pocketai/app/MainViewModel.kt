@@ -2034,10 +2034,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 lastDocumentText.substring(st, (en ?: (st + 1600)).coerceAtMost(lastDocumentText.length)).take(900)
             } else ""
         } else ""
-        val kbChunks = if (chSlice.isBlank()) KnowledgeHelper.searchTopChunks(activeGoal, knowledgeDao.getAll(), 4) else emptyList()
+        val listMatch = if (chSlice.isBlank() && lastDocumentText.isNotBlank() && Regex("""(?i)\b(?:names?|people|persons?|staff|teachers?|list|who)\b""").containsMatchIn(activeGoal)) {
+            val idx = Regex("""(?i)\bname\b""").find(lastDocumentText)?.range?.first ?: 0
+            lastDocumentText.substring(idx, (idx + 900).coerceAtMost(lastDocumentText.length))
+        } else ""
+        val kbChunks = if (chSlice.isBlank() && listMatch.isBlank()) KnowledgeHelper.searchTopChunks(activeGoal, knowledgeDao.getAll(), 4) else emptyList()
         val wantsDoc = Regex("""(?i)\b(?:doc|document|pdf|file|attached|attach|order|letter|exam|sheet|it|this|that|summarise|summarize)\b""").containsMatchIn(activeGoal)
         val kbBlock = when {
             chSlice.isNotBlank() -> "\nChapter $chMatch:\n$chSlice"
+            listMatch.isNotBlank() -> "\nDocument ($lastDocumentName):\n$listMatch"
             kbChunks.isNotEmpty() -> "\nLocal knowledge:\n" + kbChunks.joinToString("\n") { "[${it.docName}] ${it.content}" }
             wantsDoc && lastDocumentText.isNotBlank() -> "\nAttached document ($lastDocumentName):\n${lastDocumentText.take(1200)}"
             else -> ""
