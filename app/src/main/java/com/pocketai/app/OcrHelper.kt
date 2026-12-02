@@ -17,7 +17,7 @@ object OcrHelper {
     private val exec = Executors.newSingleThreadExecutor()
     private fun runRec(bmp: Bitmap, dev: Boolean): String {
         val latch = CountDownLatch(1); var res = ""
-        val rec = TextRecognition.getClient(if (dev) DevanagariTextRecognizerOptions.DEFAULT_OPTIONS else TextRecognizerOptions.DEFAULT_OPTIONS)
+        val rec = TextRecognition.getClient(if (dev) DevanagariTextRecognizerOptions.Builder().build() else TextRecognizerOptions.DEFAULT_OPTIONS)
         rec.process(InputImage.fromBitmap(bmp, 0))
             .addOnSuccessListener(exec) { res = it.text.trim(); latch.countDown() }
             .addOnFailureListener(exec) { latch.countDown() }
