@@ -77,6 +77,8 @@ class PocketAccessibilityService : AccessibilityService() {
     }
 
     private var floatOverlayView: View? = null
+    private var lastFloatQuery: String = ""
+    private var lastFloatAnswer: String = ""
 
     fun setFloatingOverlayEnabled(enabled: Boolean) {
         Handler(Looper.getMainLooper()).post {
@@ -120,17 +122,19 @@ class PocketAccessibilityService : AccessibilityService() {
                     setPadding(28, 24, 28, 24)
                 }
                 val input = android.widget.EditText(this).apply {
+                    if (lastFloatQuery.isNotBlank()) setText(lastFloatQuery)
                     hint = "Ask anything about this PDF / screen..."
                     setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#8890A0")); textSize = 14f
                     background = glassBg(Color.parseColor("#1AFFFFFF"), Color.parseColor("#33FFFFFF"), 24f)
                     setPadding(24, 18, 24, 18)
                 }
                 val ansView = TextView(this).apply {
+                    if (lastFloatAnswer.isNotBlank()) text = lastFloatAnswer
                     setTextColor(Color.parseColor("#F0F0F5")); textSize = 13.5f
                     setPadding(8, 12, 8, 4)
                 }
                 val scroll = android.widget.ScrollView(this).apply {
-                    addView(ansView)
+                    isScrollbarFadingEnabled = false; addView(ansView)
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * 0.34f).toInt())
                 }
                 val btnRow = LinearLayout(this).apply {
@@ -146,15 +150,14 @@ class PocketAccessibilityService : AccessibilityService() {
                     text = "Solve"
                     styleBtn(this, accent, Color.parseColor("#0A0A0E"))
                     setOnClickListener {
-                        val q = input.text.toString().trim().ifBlank { "summarise this screen" }
+                        val q = input.text.toString().trim().ifBlank { "summarise this screen" }; lastFloatQuery = q
                         val cb = onFloatingQuery
                         if (cb == null) { ansView.text = "Open D-Cyph3r once to activate."; return@setOnClickListener }
                         wrap.visibility = View.GONE
                         Handler(Looper.getMainLooper()).postDelayed({
                             cb.invoke(q) { res ->
                                 Handler(Looper.getMainLooper()).post {
-                                    wrap.visibility = View.VISIBLE
-                                    ansView.text = res
+                                    lastFloatAnswer = res; wrap.visibility = View.VISIBLE; ansView.text = res
                                 }
                             }
                             Handler(Looper.getMainLooper()).postDelayed({

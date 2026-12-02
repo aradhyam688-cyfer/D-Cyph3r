@@ -1010,7 +1010,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return listOf(
                     PlannedStep(TaskAction.OPEN_APP, target = "WhatsApp"),
                     PlannedStep(TaskAction.TAP_TARGET, target = person),
-                    PlannedStep(finalAction, extra = listOfNotNull(Regex("""\b(today|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b""").find(lowerAll)?.groupValues?.get(1), listOf("instagram", "youtube", "github", "facebook", "spotify", "reddit").firstOrNull { lowerAll.contains(it) }).joinToString("|"))
+                    val ordMap = mapOf("first" to "1","1st" to "1","second" to "2","2nd" to "2","third" to "3","3rd" to "3","fourth" to "4","4th" to "4","fifth" to "5","5th" to "5","sixth" to "6","6th" to "6","seventh" to "7","7th" to "7","eighth" to "8","8th" to "8","ninth" to "9","9th" to "9","tenth" to "10","10th" to "10")
+                val linkOrd = if (wantsLink) Regex("""\b(first|1st|second|2nd|third|3rd|fourth|4th|fifth|5th|sixth|6th|seventh|7th|eighth|8th|ninth|9th|tenth|10th)\b""").find(lowerAll)?.groupValues?.get(1)?.let { ordMap[it] } else null
+                PlannedStep(finalAction, extra = listOfNotNull(Regex("""\b(today|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b""").find(lowerAll)?.groupValues?.get(1), listOf("instagram", "youtube", "github", "facebook", "spotify", "reddit").firstOrNull { lowerAll.contains(it) }, linkOrd?.let { "#$it" }).joinToString("|"))
                 )
             }
         }
@@ -1639,21 +1641,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             TaskAction.FIND_OPEN_LINK -> {
                 val a = svc ?: return false to "Accessibility off"
                 if (!a.isInsideChat()) { delay(700L); if (!a.isInsideChat()) return false to "Not inside a chat" }
-                var links: List<UiElement> = emptyList()
-                val dFilter = step.extra.split("|").any { it.lowercase() in setOf("today","yesterday","monday","tuesday","wednesday","thursday","friday","saturday","sunday") }
-                val maxTries = if (dFilter) 18 else 6
-                for (attempt in 0 until maxTries) {
+                val dSet = setOf("today","yesterday","monday","tuesday","wednesday","thursday","friday","saturday","sunday")
+                val parts = step.extra.split("|").filter { it.isNotBlank() }
+                val df = parts.firstOrNull { it.lowercase() in dSet }.orEmpty()
+                val linkIdx = (parts.firstOrNull { it.startsWith("#") }?.drop(1)?.toIntOrNull() ?: 1).coerceAtLeast(1)
+                val kf = parts.firstOrNull { it.lowercase() !in dSet && !it.startsWith("#") }.orEmpty()
+                val collected = linkedMapOf<String, UiElement>()
+                for (attempt in 0 until (if (df.isNotBlank() || linkIdx > 1) 18 else 6)) {
                     if (!_isNavigating.value) return false to "Cancelled"
-                    val dSet = setOf("today","yesterday","monday","tuesday","wednesday","thursday","friday","saturday","sunday"); val parts = step.extra.split("|").filter { it.isNotBlank() }; val df = parts.firstOrNull { it.lowercase() in dSet }.orEmpty(); val kf = parts.firstOrNull { it.lowercase() !in dSet }.orEmpty(); links = a.findLinksInChat(df, kf); if (links.isNotEmpty()) break
+                    a.findLinksInChat(df, kf).forEach { el -> collected.putIfAbsent(el.displayLabel, el) }
+                    if (collected.size >= linkIdx) break
                     a.scrollGentleUp(); delay(900L)
                 }
-                val kf2 = step.extra.split("|").firstOrNull { it.isNotBlank() && it.lowercase() !in setOf("today","yesterday","monday","tuesday","wednesday","thursday","friday","saturday","sunday") }.orEmpty()
-                if (links.isEmpty() && kf2.isNotBlank()) {
-                    a.searchInChat(kf2); delay(1200L)
-                    links = a.findLinksInChat("", kf2)
-                }
+                var links = collected.values.toList()
+                if (links.isEmpty() && kf.isNotBlank()) { a.searchInChat(kf); delay(1200L); links = a.findLinksInChat("", kf) }
                 if (links.isEmpty()) return false to "No link found in this chat"
-                val latest = links.first()
+                val latest = links.getOrElse(linkIdx - 1) { links.last() }
                 val res = a.tap(latest.id)
                 appendMessage("Tool", "Opening latest link: ${latest.displayLabel.take(45)}")
                 true to res

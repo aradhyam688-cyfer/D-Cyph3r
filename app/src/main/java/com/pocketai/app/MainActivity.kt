@@ -560,6 +560,14 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
         )
     }
 
+    LaunchedEffect(choices) {
+        if (choices.isNotEmpty() && voiceEnabled) {
+            val opts = choices.mapIndexed { idx, el -> "${idx + 1}, ${el.displayLabel.take(28)}" }.joinToString(". ")
+            voice.speak("Multiple matches found. $opts. Say the number or name.") {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice.startListening()
+            }
+        }
+    }
     if (choices.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = { vm.dismissChoices() },
@@ -623,7 +631,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(
                             Triple("Ultron", 0xFFFF3B5CL, 1), Triple("Cyber", 0xFFA6FF3BL, 0),
-                            Triple("Arc", 0xFF00E5FFL, 2), Triple("Phantom", 0xFFA855F7L, 0), Triple("Stealth", 0xFFE2E8F0L, 1)
+                            Triple("Arc", 0xFF00E5FFL, 2), Triple("Phantom", 0xFFA855F7L, 0), Triple("Stealth", 0xFFE2E8F0L, 1), Triple("Crimson", 0xFFFF3B5CL, 3), Triple("Aurora", 0xFF00E5FFL, 4), Triple("Ocean", 0xFF38BDF8L, 5), Triple("Ember", 0xFFFF8C00L, 6)
                         ).forEach { (nm, hx, bm) ->
                             FilterChip(selected = selAccent == hx && selBg == bm, onClick = { selAccent = hx; selBg = bm }, label = { Text(nm) })
                         }

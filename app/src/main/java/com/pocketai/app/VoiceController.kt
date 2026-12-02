@@ -55,6 +55,7 @@ class VoiceController(
     private var savedRate = prefs.getFloat("rate", 0.94f)
     private var activeTrack: AudioTrack? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var onNextSpeakDone: (() -> Unit)? = null
 
     init {
         tts = TextToSpeech(context.applicationContext) { status ->
@@ -65,7 +66,7 @@ class VoiceController(
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
                     override fun onDone(utteranceId: String?) {
-                        if (utteranceId == "ultron_wav") playMetallicWav()
+                        if (utteranceId == "ultron_wav") playMetallicWav() else mainHandler.post { val cb = onNextSpeakDone; onNextSpeakDone = null; cb?.invoke() }
                     }
                     @Deprecated("Deprecated")
                     override fun onError(utteranceId: String?) {}
@@ -158,7 +159,8 @@ class VoiceController(
 
     fun stopListening() { mainHandler.post { runCatching { recognizer?.stopListening() }; onListeningChanged(false) } }
 
-    fun speak(rawText: String) {
+    fun speak(rawText: String, onDone: (() -> Unit)? = null) {
+        onNextSpeakDone = onDone
         val clean = rawText.replace(Regex("""\[TOOL:[^\]]+\]"""), "").replace(Regex("""(?im)^\s*(?:You|Assistant|Goal|Live web context)\s*:[^\n]*\n?"""), "").replace("—", ", ").replace("...", ", ").trim()
         if (clean.isEmpty()) return
         stopSpeaking()
