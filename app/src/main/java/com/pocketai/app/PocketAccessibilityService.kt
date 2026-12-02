@@ -736,7 +736,10 @@ class PocketAccessibilityService : AccessibilityService() {
         walk(rootInActiveWindow)
         val dividers = found.distinctBy { it.first to it.second.top }.sortedBy { it.second.top }
         val idx = dividers.indexOfFirst { it.first.contains(target) || (altTarget.isNotBlank() && it.first.contains(altTarget)) }
-        if (idx < 0) return null
+        if (idx < 0) {
+            if (target == "yesterday") { val tIdx = dividers.indexOfFirst { it.first == "today" }; if (tIdx >= 0) return 0 to dividers[tIdx].second.top }
+            return null
+        }
         return dividers[idx].second.bottom to (dividers.getOrNull(idx + 1)?.second?.top ?: Int.MAX_VALUE)
     }
 
@@ -926,6 +929,13 @@ class PocketAccessibilityService : AccessibilityService() {
 
     fun findEditableId(): Int? {
         return nodeMap.entries.firstOrNull { it.value.second.isEditable }?.key
+    }
+
+    fun scrollGentleUp(): String {
+        val dm = resources.displayMetrics; val w = dm.widthPixels.toFloat(); val h = dm.heightPixels.toFloat()
+        val p = Path().apply { moveTo(w * 0.5f, h * 0.36f); lineTo(w * 0.5f, h * 0.68f) }
+        val ok = dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0L, 340L)).build(), null, null)
+        return if (ok) "Swiped up" else "Cannot scroll up"
     }
 
     fun scroll(direction: String): String {

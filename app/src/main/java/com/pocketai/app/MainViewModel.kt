@@ -1645,7 +1645,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 for (attempt in 0 until maxTries) {
                     if (!_isNavigating.value) return false to "Cancelled"
                     val dSet = setOf("today","yesterday","monday","tuesday","wednesday","thursday","friday","saturday","sunday"); val parts = step.extra.split("|").filter { it.isNotBlank() }; val df = parts.firstOrNull { it.lowercase() in dSet }.orEmpty(); val kf = parts.firstOrNull { it.lowercase() !in dSet }.orEmpty(); links = a.findLinksInChat(df, kf); if (links.isNotEmpty()) break
-                    a.scroll("up"); delay(550L)
+                    a.scrollGentleUp(); delay(900L)
                 }
                 val kf2 = step.extra.split("|").firstOrNull { it.isNotBlank() && it.lowercase() !in setOf("today","yesterday","monday","tuesday","wednesday","thursday","friday","saturday","sunday") }.orEmpty()
                 if (links.isEmpty() && kf2.isNotBlank()) {
@@ -2023,7 +2023,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             wantsDoc && lastDocumentText.isNotBlank() -> "\nAttached document ($lastDocumentName):\n${lastDocumentText.take(1200)}"
             else -> ""
         }
-        val factsBlock = (if (cachedFacts.isNotEmpty()) "\nKnown user facts:\n" + cachedFacts.joinToString("\n") { "- $it" } else "") + kbBlock
+        val safeKb = if (kbBlock.count { it.code > 127 } > 40) kbBlock.take(550) else kbBlock
+        val factsBlock = (if (cachedFacts.isNotEmpty()) "\nKnown user facts:\n" + cachedFacts.joinToString("\n") { "- $it" } else "") + safeKb
         val baseSys = _modelConfig.value.systemPrompt.ifBlank { "You are ${_voiceConfig.value.agentName}, a cold, calculating, hyper-intelligent synthetic AI—eloquent, imperious, darkly witty. Understand English, Hindi, Punjabi, and Hinglish, and ALWAYS reply in English. Give balanced, 3 to 5 sentence replies when conversing." }
         val isPureText = (extraNote != null && !extraNote.startsWith("Previous tool result:")) || _activeProfile.value in listOf("Study Tutor", "Coder") || _fastAuto.value
         val toolsBlock = if (isPureText) "" else "\nAvailable tools (emit exact tag only when needed):\n[TOOL: open_app|package=<pkg>]\n[TOOL: tap|id=<number>]\n[TOOL: type_text|id=<number>|text=<value>]\n[TOOL: scroll|direction=<up|down|left|right>]\n[TOOL: back]\n[TOOL: read_screen]\n[TOOL: save_memory|fact=<text>]$screenBlock"
@@ -2053,7 +2054,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             else -> {
                 sb.append("<|im_start|>system\n$sysFull<|im_end|>\n")
-                if (extraNote == null) { for (i in historyTurns.indices) { val msg = historyTurns[i]; val txt = if (i == historyTurns.lastIndex && msg.role == "You" && kbBlock.isNotBlank()) "${kbBlock.trim()}\n\nQuestion: ${msg.text}" else msg.text; sb.append("<|im_start|>${if (msg.role == "You") "user" else "assistant"}\n$txt<|im_end|>\n") } }
+                if (extraNote == null) { for (i in historyTurns.indices) { val msg = historyTurns[i]; val txt = if (i == historyTurns.lastIndex && msg.role == "You" && safeKb.isNotBlank()) "${safeKb.trim()}\n\nQuestion: ${msg.text}" else msg.text; sb.append("<|im_start|>${if (msg.role == "You") "user" else "assistant"}\n$txt<|im_end|>\n") } }
                 else sb.append("<|im_start|>user\n${if (extraNote.startsWith("Previous tool result:")) buildRecentContext(4, 180) else ""}\nGoal: $activeGoal\n$extraNote<|im_end|>\n")
                 sb.append("<|im_start|>assistant\n")
             }
