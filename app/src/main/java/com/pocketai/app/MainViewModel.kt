@@ -397,7 +397,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 NeuralVoiceEngine.freeModel()
-                System.gc(); delay(150L)
+                delay(150L)
                 val am = getApplication<Application>().getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
                 val mi = ActivityManager.MemoryInfo(); am.getMemoryInfo(mi)
                 val safeMaxCtx = if (mi.availMem < 1_900_000_000L) 1024 else 4096
@@ -2058,9 +2058,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else -> ""
         }
         val lowCtxKb = _modelConfig.value.contextLength <= 600
-        val safeKb = when { kbBlock.count { it.code > 127 } > 40 -> kbBlock.take(if (lowCtxKb) 320 else 550); lowCtxKb -> kbBlock.take(750); else -> kbBlock }
-        val factsBlock = if (extraNote != null && !extraNote.startsWith("Previous tool result:")) "" else (if (cachedFacts.isNotEmpty()) "\nKnown user facts:\n" + cachedFacts.joinToString("\n") { "- $it" } else "") + safeKb
-        val baseSys = _modelConfig.value.systemPrompt.ifBlank { "You are ${_voiceConfig.value.agentName}, a cold, calculating, hyper-intelligent synthetic AI—eloquent, imperious, darkly witty. Understand English, Hindi, Punjabi, and Hinglish, and ALWAYS reply in English. Give balanced, 3 to 5 sentence replies when conversing." }
+        val safeKb = when { kbBlock.count { it.code > 127 } > 25 -> kbBlock.take(if (lowCtxKb) 340 else 520); lowCtxKb -> kbBlock.take(800); else -> kbBlock.take(1100) }
+        val factsBlock = if (extraNote != null && !extraNote.startsWith("Previous tool result:")) "" else (if (cachedFacts.isNotEmpty()) "\nKnown user facts:\n" + cachedFacts.joinToString("\n") { "- $it" } else "")
+        val baseSys = if (safeKb.isNotBlank() || extraNote?.contains("Hinglish") == true) "You are ${_voiceConfig.value.agentName}. Answer accurately using ONLY the provided text." else _modelConfig.value.systemPrompt.ifBlank { "You are ${_voiceConfig.value.agentName}, a cold, calculating, hyper-intelligent synthetic AI—eloquent, imperious, darkly witty. Understand English, Hindi, Punjabi, and Hinglish, and ALWAYS reply in English. Give balanced, 3 to 5 sentence replies when conversing." }
         val isPureText = (extraNote != null && !extraNote.startsWith("Previous tool result:")) || _activeProfile.value in listOf("Study Tutor", "Coder") || _fastAuto.value
         val skipHistoryInExtra = extraNote != null && !extraNote.startsWith("Previous tool result:")
         val toolsBlock = if (isPureText) "" else "\nAvailable tools (emit exact tag only when needed):\n[TOOL: open_app|package=<pkg>]\n[TOOL: tap|id=<number>]\n[TOOL: type_text|id=<number>|text=<value>]\n[TOOL: scroll|direction=<up|down|left|right>]\n[TOOL: back]\n[TOOL: read_screen]\n[TOOL: save_memory|fact=<text>]$screenBlock"
