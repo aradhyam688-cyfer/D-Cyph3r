@@ -1647,11 +1647,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val linkIdx = (parts.firstOrNull { it.startsWith("#") }?.drop(1)?.toIntOrNull() ?: 1).coerceAtLeast(1)
                 val kf = parts.firstOrNull { it.lowercase() !in dSet && !it.startsWith("#") }.orEmpty()
                 val collected = linkedMapOf<String, UiElement>()
-                for (attempt in 0 until (if (df.isNotBlank() || linkIdx > 1) 18 else 6)) {
+                var prevScr = ""; var sameScr = 0
+                for (attempt in 0 until 50) {
                     if (!_isNavigating.value) return false to "Cancelled"
                     a.findLinksInChat(df, kf).forEach { el -> collected.putIfAbsent(el.displayLabel, el) }
                     if (collected.size >= linkIdx) break
-                    a.scrollGentleUp(); delay(900L)
+                    val curScr = a.getCompressedScreen()
+                    if (curScr == prevScr) { sameScr++; if (sameScr >= 2) break } else sameScr = 0
+                    prevScr = curScr
+                    a.scrollGentleUp(); delay(850L)
                 }
                 var links = collected.values.toList()
                 if (links.isEmpty() && kf.isNotBlank()) { a.searchInChat(kf); delay(1200L); links = a.findLinksInChat("", kf) }
@@ -1664,7 +1668,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             TaskAction.FIND_OPEN_PDF -> {
                 if (!svc!!.isInsideChat()) { delay(700L); if (!svc.isInsideChat()) return false to "Not inside a chat" }
                 var pdfs: List<UiElement> = emptyList()
-                for (attempt in 0 until 5) { if (!_isNavigating.value) return false to "Cancelled"; pdfs = svc.findPdfDocuments(); if (pdfs.isNotEmpty()) break; svc.scroll("up"); delay(800L) }
+                var prevP = ""; var sameP = 0
+                for (attempt in 0 until 40) { if (!_isNavigating.value) return false to "Cancelled"; pdfs = svc.findPdfDocuments(); if (pdfs.isNotEmpty()) break; val curP = svc.getCompressedScreen(); if (curP == prevP) { sameP++; if (sameP >= 2) break } else sameP = 0; prevP = curP; svc.scrollGentleUp(); delay(850L) }
                 if (pdfs.isEmpty()) return false to "No PDF found in this chat"
                 val latest = pdfs.first(); val tapRes = svc.tap(latest.id); appendMessage("Tool", "Opening latest PDF: ${latest.displayLabel.take(45)}"); delay(1200L)
                 val st = svc.checkFileStatusMessage()
