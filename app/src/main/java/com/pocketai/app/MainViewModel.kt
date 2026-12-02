@@ -849,7 +849,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val fullFacts = gathered.joinToString("\n").take(if (isDeep) 2600 else 1200)
             if (fullFacts.isBlank()) { _isGenerating.value = false; appendMessage("Assistant", "No web research results found for '$cleanTopic'."); return@launch }
             appendMessage("Tool", "Research (${gathered.size} findings):\n$fullFacts")
-            val modelSlice = if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) fullFacts.take(2200) else fullFacts.take(550)
+            val modelSlice = if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) fullFacts.take(2200) else fullFacts.take(420)
             val prompt = "Write a clear, numbered Step 1, Step 2, Step 3... guide for '$cleanTopic' using ONLY relevant facts below (ignore off-topic snippets):\n$modelSlice"
             if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
             else if (isLoaded) { System.gc(); _isNavigating.value = true; activeGoal = topic; runNextStep(extraNote = prompt); return@launch }
@@ -2051,9 +2051,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else -> ""
         }
         val safeKb = if (kbBlock.count { it.code > 127 } > 40) kbBlock.take(550) else kbBlock
-        val factsBlock = (if (cachedFacts.isNotEmpty()) "\nKnown user facts:\n" + cachedFacts.joinToString("\n") { "- $it" } else "") + safeKb
+        val factsBlock = if (extraNote != null && !extraNote.startsWith("Previous tool result:")) "" else (if (cachedFacts.isNotEmpty()) "\nKnown user facts:\n" + cachedFacts.joinToString("\n") { "- $it" } else "") + safeKb
         val baseSys = _modelConfig.value.systemPrompt.ifBlank { "You are ${_voiceConfig.value.agentName}, a cold, calculating, hyper-intelligent synthetic AI—eloquent, imperious, darkly witty. Understand English, Hindi, Punjabi, and Hinglish, and ALWAYS reply in English. Give balanced, 3 to 5 sentence replies when conversing." }
         val isPureText = (extraNote != null && !extraNote.startsWith("Previous tool result:")) || _activeProfile.value in listOf("Study Tutor", "Coder") || _fastAuto.value
+        val skipHistoryInExtra = extraNote != null && !extraNote.startsWith("Previous tool result:")
         val toolsBlock = if (isPureText) "" else "\nAvailable tools (emit exact tag only when needed):\n[TOOL: open_app|package=<pkg>]\n[TOOL: tap|id=<number>]\n[TOOL: type_text|id=<number>|text=<value>]\n[TOOL: scroll|direction=<up|down|left|right>]\n[TOOL: back]\n[TOOL: read_screen]\n[TOOL: save_memory|fact=<text>]$screenBlock"
         val nowStr = "\nCurrent date & time: ${java.text.SimpleDateFormat("EEEE, d MMM yyyy, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date())}"
         val sysFull = "$baseSys$nowStr$factsBlock$toolsBlock"
@@ -2070,19 +2071,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "LLAMA3" -> {
                 sb.append("<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\n$sysFull<|eot_id|>")
                 if (extraNote == null) { for (msg in historyTurns) sb.append("<|start_header_id|>${if (msg.role == "You") "user" else "assistant"}<|end_header_id|>\n\n${msg.text}<|eot_id|>") }
-                else sb.append("<|start_header_id|>user<|end_header_id|>\n\n${if (extraNote.startsWith("Previous tool result:")) buildRecentContext(4, 180) else ""}\nGoal: $activeGoal\n$extraNote<|eot_id|>")
+                else sb.append("<|start_header_id|>user<|end_header_id|>\n\n${if (extraNote.startsWith("Previous tool result:") && !skipHistoryInExtra) buildRecentContext(4, 180) else ""}\nGoal: $activeGoal\n$extraNote<|eot_id|>")
                 sb.append("<|start_header_id|>assistant<|end_header_id|>\n\n")
             }
             "GEMMA" -> {
                 sb.append("<start_of_turn>user\nSystem: $sysFull\n")
                 if (extraNote == null) { for (msg in historyTurns) sb.append("${if (msg.role == "You") "<start_of_turn>user" else "<start_of_turn>model"}\n${msg.text}<end_of_turn>\n") }
-                else sb.append("${if (extraNote.startsWith("Previous tool result:")) buildRecentContext(4, 180) else ""}\nGoal: $activeGoal\n$extraNote<end_of_turn>\n")
+                else sb.append("${if (extraNote.startsWith("Previous tool result:") && !skipHistoryInExtra) buildRecentContext(4, 180) else ""}\nGoal: $activeGoal\n$extraNote<end_of_turn>\n")
                 sb.append("<start_of_turn>model\n")
             }
             else -> {
                 sb.append("<|im_start|>system\n$sysFull<|im_end|>\n")
                 if (extraNote == null) { for (i in historyTurns.indices) { val msg = historyTurns[i]; val txt = if (i == historyTurns.lastIndex && msg.role == "You" && safeKb.isNotBlank()) "${safeKb.trim()}\n\nQuestion: ${msg.text}" else msg.text; sb.append("<|im_start|>${if (msg.role == "You") "user" else "assistant"}\n$txt<|im_end|>\n") } }
-                else sb.append("<|im_start|>user\n${if (extraNote.startsWith("Previous tool result:")) buildRecentContext(4, 180) else ""}\nGoal: $activeGoal\n$extraNote<|im_end|>\n")
+                else sb.append("<|im_start|>user\n${if (extraNote.startsWith("Previous tool result:") && !skipHistoryInExtra) buildRecentContext(4, 180) else ""}\nGoal: $activeGoal\n$extraNote<|im_end|>\n")
                 sb.append("<|im_start|>assistant\n")
             }
         }
