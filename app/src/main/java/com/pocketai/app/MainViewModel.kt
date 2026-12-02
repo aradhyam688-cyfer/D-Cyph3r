@@ -614,7 +614,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     cleanTxt.substring(m.range.first, (endM?.range?.first ?: (m.range.first + 650)).coerceAtMost(cleanTxt.length))
                 } else cleanTxt
             } else cleanTxt
-            val cap = if (useCloud) 2400 else 1200
+            val hasNonAscii = cleanTxt.count { it.code > 127 } > 40
+            val lowCtx = _modelConfig.value.contextLength <= 600
+            val cap = when { useCloud -> 2400; hasNonAscii && lowCtx -> 320; hasNonAscii -> 550; lowCtx -> 750; else -> 1200 }
             val prompt = if (Regex("""(?i)\b(summari[sz]e|summary)\b""").containsMatchIn(query)) "Summarize this document cleanly using 4-5 bullets (Title/Issuer, People/Subject, Dates/Duration, Purpose/Action). Do not copy raw text blocks:\n${cleanTxt.take(cap)}" else "Solve ONLY '$query' step-by-step using ONLY the exact numbers/text below. Do NOT invent or repeat other questions:\n${qSlice.take(cap)}"
             if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) {
                 val cfg = _cloudConfig.value
@@ -2022,7 +2024,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun runNextStep(extraNote: String?) {
         if (!_isNavigating.value || !isLoaded || isModelLoading) { _isGenerating.value = false; return }
         _isGenerating.value = true
-        val histCap = if (activeGoal.contains("chapter", true) || activeGoal.contains("ch ", true)) 2 else _modelConfig.value.historyTurns.coerceIn(1, 12)
+        val histCap = if (safeKb.isNotBlank() || activeGoal.contains("chapter", true) || activeGoal.contains("ch ", true)) 1 else _modelConfig.value.historyTurns.coerceIn(1, 12)
         val historyTurns = _messages.value.filter { (it.role == "You" || it.role == "Assistant") && it.text.isNotBlank() }.takeLast(histCap).map { if (it.role == "Assistant" && it.text.trimStart().startsWith("Subject:")) it.copy(text = "[Previous email draft]") else it }
         appendMessage("Assistant", "") { id -> currentAssistantMsgId = id }
         viewModelScope.launch(Dispatchers.IO) {
@@ -2050,7 +2052,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             wantsDoc && lastDocumentText.isNotBlank() -> "\nAttached document ($lastDocumentName):\n${lastDocumentText.take(1200)}"
             else -> ""
         }
-        val safeKb = if (kbBlock.count { it.code > 127 } > 40) kbBlock.take(550) else kbBlock
+        val lowCtxKb = _modelConfig.value.contextLength <= 600
+        val safeKb = when { kbBlock.count { it.code > 127 } > 40 -> kbBlock.take(if (lowCtxKb) 320 else 550); lowCtxKb -> kbBlock.take(750); else -> kbBlock }
         val factsBlock = if (extraNote != null && !extraNote.startsWith("Previous tool result:")) "" else (if (cachedFacts.isNotEmpty()) "\nKnown user facts:\n" + cachedFacts.joinToString("\n") { "- $it" } else "") + safeKb
         val baseSys = _modelConfig.value.systemPrompt.ifBlank { "You are ${_voiceConfig.value.agentName}, a cold, calculating, hyper-intelligent synthetic AI—eloquent, imperious, darkly witty. Understand English, Hindi, Punjabi, and Hinglish, and ALWAYS reply in English. Give balanced, 3 to 5 sentence replies when conversing." }
         val isPureText = (extraNote != null && !extraNote.startsWith("Previous tool result:")) || _activeProfile.value in listOf("Study Tutor", "Coder") || _fastAuto.value
