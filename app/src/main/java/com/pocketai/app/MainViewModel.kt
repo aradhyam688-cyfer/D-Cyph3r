@@ -2011,7 +2011,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun runNextStep(extraNote: String?) {
         if (!_isNavigating.value || !isLoaded || isModelLoading) { _isGenerating.value = false; return }
         _isGenerating.value = true
-        val historyTurns = _messages.value.filter { (it.role == "You" || it.role == "Assistant") && it.text.isNotBlank() }.takeLast(_modelConfig.value.historyTurns.coerceIn(1, 12)).map { if (it.role == "Assistant" && it.text.trimStart().startsWith("Subject:")) it.copy(text = "[Previous email draft]") else it }
+        val histCap = if (activeGoal.contains("chapter", true) || activeGoal.contains("ch ", true)) 2 else _modelConfig.value.historyTurns.coerceIn(1, 12)
+        val historyTurns = _messages.value.filter { (it.role == "You" || it.role == "Assistant") && it.text.isNotBlank() }.takeLast(histCap).map { if (it.role == "Assistant" && it.text.trimStart().startsWith("Subject:")) it.copy(text = "[Previous email draft]") else it }
         appendMessage("Assistant", "") { id -> currentAssistantMsgId = id }
         viewModelScope.launch(Dispatchers.IO) {
         val rawScreen = PocketAccessibilityService.instance?.getCompressedScreen()
@@ -2022,7 +2023,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (st != null) {
                 val nextN = chMatch.toIntOrNull()?.plus(1)
                 val en = if (nextN != null) Regex("""(?i)\b(?:chapter|ch)\s*[-:]?\s*$nextN\b""").find(lastDocumentText, st + 8)?.range?.first else null
-                lastDocumentText.substring(st, (en ?: (st + 1600)).coerceAtMost(lastDocumentText.length)).take(1500)
+                lastDocumentText.substring(st, (en ?: (st + 1600)).coerceAtMost(lastDocumentText.length)).take(900)
             } else ""
         } else ""
         val kbChunks = if (chSlice.isBlank()) KnowledgeHelper.searchTopChunks(activeGoal, knowledgeDao.getAll(), 4) else emptyList()
