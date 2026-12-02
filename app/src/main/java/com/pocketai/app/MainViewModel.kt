@@ -603,8 +603,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             lastDocumentName = "Screen/PDF"; lastDocumentText = txt.take(4000)
             val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
             val cleanTxt = txt.lines().map { it.trim() }.filter { it.count { c -> c.isLetterOrDigit() } >= 3 }.joinToString("\n").ifBlank { txt }
+            val qSlice = if (qNum != null) {
+                val m = Regex("""(?i)\bQ\.?\s*$qNum\b""").find(cleanTxt) ?: Regex("""(?i)\b$qNum\.""") .find(cleanTxt)
+                if (m != null) {
+                    val nxt = qNum.toIntOrNull()?.plus(1)
+                    val endM = if (nxt != null) (Regex("""(?i)\bQ\.?\s*$nxt\b""").find(cleanTxt, m.range.first + 2) ?: Regex("""(?i)\b$nxt\.""") .find(cleanTxt, m.range.first + 2)) else null
+                    cleanTxt.substring(m.range.first, (endM?.range?.first ?: (m.range.first + 650)).coerceAtMost(cleanTxt.length))
+                } else cleanTxt
+            } else cleanTxt
             val cap = if (useCloud) 2400 else 1200
-            val prompt = if (Regex("""(?i)\b(summari[sz]e|summary)\b""").containsMatchIn(query)) "Summarize this document cleanly using 4-5 bullets (Title/Issuer, People/Subject, Dates/Duration, Purpose/Action). Do not copy raw text blocks:\n${cleanTxt.take(cap)}" else "Answer '$query' concisely using this text (state exact dates, numbers, and names):\n${cleanTxt.take(cap)}"
+            val prompt = if (Regex("""(?i)\b(summari[sz]e|summary)\b""").containsMatchIn(query)) "Summarize this document cleanly using 4-5 bullets (Title/Issuer, People/Subject, Dates/Duration, Purpose/Action). Do not copy raw text blocks:\n${cleanTxt.take(cap)}" else "Solve ONLY '$query' step-by-step using ONLY the exact numbers/text below. Do NOT invent or repeat other questions:\n${qSlice.take(cap)}"
             if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) {
                 val cfg = _cloudConfig.value
                 onAnswer(runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, prompt) }.getOrDefault("Cloud error"))
