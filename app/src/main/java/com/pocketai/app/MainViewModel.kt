@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import org.nehuatl.llamacpp.LlamaHelper
@@ -195,6 +197,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var isLoaded = false
     @Volatile private var isModelLoading = false
     @Volatile private var suppressMainLlmCollector = false
+    private val llmMutex = Mutex()
     private var activeGoal = ""
     private var stepCount = 0
     private var lastToolTag = ""
@@ -849,9 +852,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val modelSlice = if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) fullFacts.take(2200) else fullFacts.take(550)
             val prompt = "Write a clear, numbered Step 1, Step 2, Step 3... guide for '$cleanTopic' using ONLY relevant facts below (ignore off-topic snippets):\n$modelSlice"
             if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
-            else if (isLoaded) { _isNavigating.value = true; activeGoal = topic; runNextStep(extraNote = prompt) }
+            else if (isLoaded) { System.gc(); _isNavigating.value = true; activeGoal = topic; runNextStep(extraNote = prompt); return@launch }
             else appendMessage("Assistant", fullFacts)
-            } finally { _isGenerating.value = false }
+            } finally { if (!_isNavigating.value) _isGenerating.value = false }
         }
     }
 
@@ -2085,7 +2088,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         lastSentPrompt = sb.toString(); genStartMs = System.currentTimeMillis()
         while (isModelLoading) delay(200L)
-        runCatching { llamaHelper.stopPrediction(); delay(350L); llamaHelper.predict(lastSentPrompt) }.onFailure { _isGenerating.value = false; _isNavigating.value = false }
+        llmMutex.withLock { System.gc(); runCatching { llamaHelper.stopPrediction(); delay(350L); llamaHelper.predict(lastSentPrompt) }.onFailure { _isGenerating.value = false; _isNavigating.value = false } }.onFailure { _isGenerating.value = false; _isNavigating.value = false }
         }
     }
 }
