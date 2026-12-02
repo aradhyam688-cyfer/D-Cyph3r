@@ -1007,12 +1007,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (person.isNotBlank()) {
                 val finalAction = if (wantsLink) TaskAction.FIND_OPEN_LINK else TaskAction.FIND_OPEN_PDF
+                val ordMap = mapOf("first" to "1","1st" to "1","second" to "2","2nd" to "2","third" to "3","3rd" to "3","fourth" to "4","4th" to "4","fifth" to "5","5th" to "5","sixth" to "6","6th" to "6","seventh" to "7","7th" to "7","eighth" to "8","8th" to "8","ninth" to "9","9th" to "9","tenth" to "10","10th" to "10")
+                val linkOrd = if (wantsLink) Regex("""\b(first|1st|second|2nd|third|3rd|fourth|4th|fifth|5th|sixth|6th|seventh|7th|eighth|8th|ninth|9th|tenth|10th)\b""").find(lowerAll)?.groupValues?.get(1)?.let { ordMap[it] } else null
                 return listOf(
                     PlannedStep(TaskAction.OPEN_APP, target = "WhatsApp"),
                     PlannedStep(TaskAction.TAP_TARGET, target = person),
-                    val ordMap = mapOf("first" to "1","1st" to "1","second" to "2","2nd" to "2","third" to "3","3rd" to "3","fourth" to "4","4th" to "4","fifth" to "5","5th" to "5","sixth" to "6","6th" to "6","seventh" to "7","7th" to "7","eighth" to "8","8th" to "8","ninth" to "9","9th" to "9","tenth" to "10","10th" to "10")
-                val linkOrd = if (wantsLink) Regex("""\b(first|1st|second|2nd|third|3rd|fourth|4th|fifth|5th|sixth|6th|seventh|7th|eighth|8th|ninth|9th|tenth|10th)\b""").find(lowerAll)?.groupValues?.get(1)?.let { ordMap[it] } else null
-                PlannedStep(finalAction, extra = listOfNotNull(Regex("""\b(today|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b""").find(lowerAll)?.groupValues?.get(1), listOf("instagram", "youtube", "github", "facebook", "spotify", "reddit").firstOrNull { lowerAll.contains(it) }, linkOrd?.let { "#$it" }).joinToString("|"))
+                    PlannedStep(finalAction, extra = listOfNotNull(Regex("""\b(today|yesterday|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b""").find(lowerAll)?.groupValues?.get(1), listOf("instagram", "youtube", "github", "facebook", "spotify", "reddit").firstOrNull { lowerAll.contains(it) }, linkOrd?.let { "#$it" }).joinToString("|"))
                 )
             }
         }
