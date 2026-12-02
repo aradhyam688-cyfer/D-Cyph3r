@@ -1783,7 +1783,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (resolvedPdf.length < 45) return false to "PDF still loading or unreadable—try Float mode on the open PDF"
                 val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
                 val cleanPdf = resolvedPdf.lines().map { it.trim() }.filter { it.count { c -> c.isLetterOrDigit() && c.code < 128 } >= 3 }.joinToString("\n").ifBlank { resolvedPdf }
-                val prompt = "Extract the key facts from this document in 4-6 concise bullet points in English. State ONLY clear, readable English/numeric facts (dates, names/counts, IDs/letter numbers, purpose). Completely ignore garbled OCR fragments or random symbols, and never just say details are provided:\n${cleanPdf.take(if (useCloud) 2400 else 1200)}"
+                val prompt = "Extract the key facts from this document in 4-6 concise bullet points in English. State ONLY clear, readable English/numeric facts (dates, names/counts, IDs/letter numbers, purpose). Completely ignore garbled OCR fragments or random symbols, and never just say details are provided:\n${cleanPdf.take(if (useCloud) 2400 else if (cleanPdf.count { it.code > 127 } > 40) 550 else 1200)}"
                 if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
                 else if (isLoaded) { _isNavigating.value = true; activeGoal = "Summarize PDF"; runNextStep(extraNote = prompt) }
                 else appendMessage("Assistant", resolvedPdf.lines().take(8).joinToString("\n"))
