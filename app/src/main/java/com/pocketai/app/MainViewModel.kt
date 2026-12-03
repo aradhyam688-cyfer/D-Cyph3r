@@ -325,7 +325,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadModelConfig() = ModelConfig(
-        contextLength = prefs.getInt("ctxLen", 512),
+        contextLength = prefs.getInt("ctxLen", 1024),
         historyTurns = prefs.getInt("histTurns", 6),
         temperature = prefs.getFloat("temp", 0.7f),
         topP = prefs.getFloat("topP", 0.9f),
@@ -603,8 +603,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             if (txt.length < 25) { onAnswer("Could not read text from this PDF/screen."); return@launch }
+            if (Regex("[\\u0900-\\u097F]").containsMatchIn(txt) && (_cloudConfig.value.apiKey.isBlank() || _offlineOnly.value)) { onAnswer("Insert an API key for Devanagari analysis"); return@launch }
             lastDocumentName = "Screen/PDF"; lastDocumentText = txt.take(4000)
             val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
+                if (!useCloud && Regex("[\\u0900-\\u097F]").containsMatchIn(resolvedPdf)) { appendMessage("Assistant", "Insert an API key for Devanagari analysis"); return true to "Insert an API key for Devanagari analysis" }
             val cleanTxt = txt.lines().map { it.trim() }.filter { it.count { c -> c.isLetterOrDigit() } >= 3 }.joinToString("\n").ifBlank { txt }
             val qSlice = if (qNum != null) {
                 val m = Regex("""(?i)\bQ\.?\s*$qNum\b""").find(cleanTxt) ?: Regex("""(?i)\b$qNum\.""") .find(cleanTxt)
@@ -704,6 +706,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             appendMessage("Tool", "Indexing $name into Local Knowledge Base...")
             val txt = KnowledgeHelper.extractDocText(getApplication(), uri, name)
+            if (Regex("[\\u0900-\\u097F]").containsMatchIn(txt) && (_cloudConfig.value.apiKey.isBlank() || _offlineOnly.value)) appendMessage("Assistant", "Insert an API key for Devanagari analysis")
             val chunks = KnowledgeHelper.chunkText(name, txt)
             if (chunks.isEmpty()) { appendMessage("Tool", "No readable text found in $name"); return@launch }
             lastDocumentName = name; lastDocumentText = txt.take(24000)
@@ -1613,6 +1616,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 if (screenText.isBlank()) return false to "No readable screen text captured yet—open the question screen first."
                 val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
+                if (!useCloud && Regex("[\\u0900-\\u097F]").containsMatchIn(resolvedPdf)) { appendMessage("Assistant", "Insert an API key for Devanagari analysis"); return true to "Insert an API key for Devanagari analysis" }
                 val qp = "Screen text from another app:\n${screenText.take(if (useCloud) 1600 else 650)}\n\nUser request: ${step.target}\nSolve or explain clearly in English."
                 if (isLoaded) { _isNavigating.value = true; activeGoal = step.target; runNextStep(extraNote = qp) }
                 else if (_cloudConfig.value.apiKey.isNotBlank()) askCloudForHelp(qp)
@@ -1771,6 +1775,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!_floatingMode.value) bringSelfToFront(svc)
                 if (msgs.isEmpty()) return false to "No incoming messages found from ${step.target}"
                 val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
+                if (!useCloud && Regex("[\\u0900-\\u097F]").containsMatchIn(resolvedPdf)) { appendMessage("Assistant", "Insert an API key for Devanagari analysis"); return true to "Insert an API key for Devanagari analysis" }
                 val joined = msgs.takeLast(8).joinToString("\n- ", prefix = "- ").take(if (useCloud) 1400 else 650)
                 val prompt = "Reply with ONLY a concise 2-3 sentence summary in English (no You:/Goal: prefix) of these messages from ${step.target}:\n$joined"
                 if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) {
@@ -1804,11 +1809,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 lastDocumentName = "PDF"; lastDocumentText = resolvedPdf.take(4000)
                 if (resolvedPdf.length < 45) return false to "PDF still loading or unreadable—try Float mode on the open PDF"
                 val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
+                if (!useCloud && Regex("[\\u0900-\\u097F]").containsMatchIn(resolvedPdf)) { appendMessage("Assistant", "Insert an API key for Devanagari analysis"); return true to "Insert an API key for Devanagari analysis" }
                 val cleanPdf = resolvedPdf.lines().map { it.trim() }.filter { it.count { c -> c.isLetterOrDigit() } >= 3 }.joinToString("\n").ifBlank { resolvedPdf }
-                val isHiPdf = cleanPdf.count { it.code > 127 } > 25
-                val hiRule = if (isHiPdf) " Reply ONLY in Hinglish (Hindi in Roman/English letters, NO Devanagari script)." else ""
-                val cap = if (useCloud) 2400 else if (isHiPdf) 380 else 1200
-                val prompt = "Summarize cleanly in 4-5 bullets (Title, People, Dates, Purpose).$hiRule\n${cleanPdf.take(cap)}"
+                val prompt = "Summarize this document cleanly using 4-5 bullets:\n${cleanPdf.take(if (useCloud) 2400 else 1200)}"
                 if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
                 else if (isLoaded) { _isNavigating.value = true; activeGoal = "Summarize PDF"; runNextStep(extraNote = prompt) }
                 else appendMessage("Assistant", resolvedPdf.lines().take(8).joinToString("\n"))
@@ -1829,6 +1832,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!_floatingMode.value) bringSelfToFront(svc)
                 if (body.length < 40) return false to "Could not read email text on screen"
                 val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
+                if (!useCloud && Regex("[\\u0900-\\u097F]").containsMatchIn(resolvedPdf)) { appendMessage("Assistant", "Insert an API key for Devanagari analysis"); return true to "Insert an API key for Devanagari analysis" }
                 val prompt = "Summarize this email concisely (Sender, Subject, Key Points, Action Needed) in English:\n${body.take(if (useCloud) 1400 else 650)}"
                 if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
                 else if (isLoaded) { _isNavigating.value = true; activeGoal = "Summarize email"; runNextStep(extraNote = prompt) }
@@ -2058,9 +2062,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else -> ""
         }
         val lowCtxKb = _modelConfig.value.contextLength <= 600
-        val safeKb = when { kbBlock.count { it.code > 127 } > 25 -> kbBlock.take(if (lowCtxKb) 340 else 520); lowCtxKb -> kbBlock.take(800); else -> kbBlock.take(1100) }
+        if (Regex("[\\u0900-\\u097F]").containsMatchIn(kbBlock) && (_cloudConfig.value.apiKey.isBlank() || _offlineOnly.value)) { _isGenerating.value = false; _isNavigating.value = false; appendMessage("Assistant", "Insert an API key for Devanagari analysis"); return@launch }
+        val safeKb = if (lowCtxKb) kbBlock.take(750) else kbBlock.take(1200)
         val factsBlock = if (extraNote != null && !extraNote.startsWith("Previous tool result:")) "" else (if (cachedFacts.isNotEmpty()) "\nKnown user facts:\n" + cachedFacts.takeLast(4).joinToString("\n") { "- $it" } else "")
-        val baseSys = if (safeKb.isNotBlank() || extraNote?.contains("Hinglish") == true) "You are ${_voiceConfig.value.agentName}. Answer accurately using ONLY the provided text." else _modelConfig.value.systemPrompt.ifBlank { "You are ${_voiceConfig.value.agentName}, a cold, calculating, hyper-intelligent synthetic AI—eloquent, imperious, darkly witty. Understand English, Hindi, Punjabi, and Hinglish, and ALWAYS reply in English. Write rich, detailed responses by default (or concise when asked)." }
+        val baseSys = _modelConfig.value.systemPrompt.ifBlank { "You are ${_voiceConfig.value.agentName}, a cold, calculating, hyper-intelligent synthetic AI—eloquent, imperious, darkly witty. Understand English, Hindi, Punjabi, and Hinglish, and ALWAYS reply in English. Write rich, detailed responses by default (or concise when asked)." }
         val isPureText = (extraNote != null && !extraNote.startsWith("Previous tool result:")) || _activeProfile.value in listOf("Study Tutor", "Coder") || _fastAuto.value
         val skipHistoryInExtra = extraNote != null && !extraNote.startsWith("Previous tool result:")
         val toolsBlock = if (isPureText) "" else "\nAvailable tools (emit exact tag only when needed):\n[TOOL: open_app|package=<pkg>]\n[TOOL: tap|id=<number>]\n[TOOL: type_text|id=<number>|text=<value>]\n[TOOL: scroll|direction=<up|down|left|right>]\n[TOOL: back]\n[TOOL: read_screen]\n[TOOL: save_memory|fact=<text>]$screenBlock"
@@ -2090,7 +2095,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             else -> {
                 sb.append("<|im_start|>system\n$sysFull<|im_end|>\n")
-                if (extraNote == null) { for (i in historyTurns.indices) { val msg = historyTurns[i]; val txt = if (i == historyTurns.lastIndex && msg.role == "You" && safeKb.isNotBlank()) "${safeKb.trim()}${if (safeKb.count { it.code > 127 } > 25) "\n(Reply ONLY in Hinglish/Roman letters, NO Devanagari)" else ""}\n\nQuestion: ${msg.text}" else msg.text; sb.append("<|im_start|>${if (msg.role == "You") "user" else "assistant"}\n$txt<|im_end|>\n") } }
+                if (extraNote == null) { for (i in historyTurns.indices) { val msg = historyTurns[i]; val txt = if (i == historyTurns.lastIndex && msg.role == "You" && safeKb.isNotBlank()) "${safeKb.trim()}\n\nQuestion: ${msg.text}" else msg.text; sb.append("<|im_start|>${if (msg.role == "You") "user" else "assistant"}\n$txt<|im_end|>\n") } }
                 else sb.append("<|im_start|>user\n${if (extraNote.startsWith("Previous tool result:") && !skipHistoryInExtra) buildRecentContext(4, 180) else ""}\nGoal: $activeGoal\n$extraNote<|im_end|>\n")
                 sb.append("<|im_start|>assistant\n")
             }
