@@ -606,7 +606,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (Regex("[\\u0900-\\u097F]").containsMatchIn(txt) && (_cloudConfig.value.apiKey.isBlank() || _offlineOnly.value)) { onAnswer("Insert an API key for Devanagari analysis"); return@launch }
             lastDocumentName = "Screen/PDF"; lastDocumentText = txt.take(4000)
             val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
-                if (!useCloud && Regex("[\\u0900-\\u097F]").containsMatchIn(resolvedPdf)) { appendMessage("Assistant", "Insert an API key for Devanagari analysis"); return true to "Insert an API key for Devanagari analysis" }
             val cleanTxt = txt.lines().map { it.trim() }.filter { it.count { c -> c.isLetterOrDigit() } >= 3 }.joinToString("\n").ifBlank { txt }
             val qSlice = if (qNum != null) {
                 val m = Regex("""(?i)\bQ\.?\s*$qNum\b""").find(cleanTxt) ?: Regex("""(?i)\b$qNum\.""") .find(cleanTxt)
@@ -1616,7 +1615,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 if (screenText.isBlank()) return false to "No readable screen text captured yet—open the question screen first."
                 val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
-                if (!useCloud && Regex("[\\u0900-\\u097F]").containsMatchIn(resolvedPdf)) { appendMessage("Assistant", "Insert an API key for Devanagari analysis"); return true to "Insert an API key for Devanagari analysis" }
                 val qp = "Screen text from another app:\n${screenText.take(if (useCloud) 1600 else 650)}\n\nUser request: ${step.target}\nSolve or explain clearly in English."
                 if (isLoaded) { _isNavigating.value = true; activeGoal = step.target; runNextStep(extraNote = qp) }
                 else if (_cloudConfig.value.apiKey.isNotBlank()) askCloudForHelp(qp)
@@ -1775,7 +1773,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!_floatingMode.value) bringSelfToFront(svc)
                 if (msgs.isEmpty()) return false to "No incoming messages found from ${step.target}"
                 val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
-                if (!useCloud && Regex("[\\u0900-\\u097F]").containsMatchIn(resolvedPdf)) { appendMessage("Assistant", "Insert an API key for Devanagari analysis"); return true to "Insert an API key for Devanagari analysis" }
                 val joined = msgs.takeLast(8).joinToString("\n- ", prefix = "- ").take(if (useCloud) 1400 else 650)
                 val prompt = "Reply with ONLY a concise 2-3 sentence summary in English (no You:/Goal: prefix) of these messages from ${step.target}:\n$joined"
                 if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) {
@@ -1807,9 +1804,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val resolvedPdf = if (ocrText.length >= 80) ocrText else cleanAcc
                 if (!_floatingMode.value) bringSelfToFront(svc)
                 lastDocumentName = "PDF"; lastDocumentText = resolvedPdf.take(4000)
+                if ((_cloudConfig.value.apiKey.isBlank() || _offlineOnly.value) && Regex("[\u0900-\u097F]").containsMatchIn(resolvedPdf)) { appendMessage("Assistant", "Insert an API key for Devanagari analysis"); return true to "Insert an API key for Devanagari analysis" }
                 if (resolvedPdf.length < 45) return false to "PDF still loading or unreadable—try Float mode on the open PDF"
                 val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
-                if (!useCloud && Regex("[\\u0900-\\u097F]").containsMatchIn(resolvedPdf)) { appendMessage("Assistant", "Insert an API key for Devanagari analysis"); return true to "Insert an API key for Devanagari analysis" }
                 val cleanPdf = resolvedPdf.lines().map { it.trim() }.filter { it.count { c -> c.isLetterOrDigit() } >= 3 }.joinToString("\n").ifBlank { resolvedPdf }
                 val prompt = "Summarize this document cleanly using 4-5 bullets:\n${cleanPdf.take(if (useCloud) 2400 else 1200)}"
                 if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
@@ -1832,7 +1829,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!_floatingMode.value) bringSelfToFront(svc)
                 if (body.length < 40) return false to "Could not read email text on screen"
                 val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
-                if (!useCloud && Regex("[\\u0900-\\u097F]").containsMatchIn(resolvedPdf)) { appendMessage("Assistant", "Insert an API key for Devanagari analysis"); return true to "Insert an API key for Devanagari analysis" }
                 val prompt = "Summarize this email concisely (Sender, Subject, Key Points, Action Needed) in English:\n${body.take(if (useCloud) 1400 else 650)}"
                 if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
                 else if (isLoaded) { _isNavigating.value = true; activeGoal = "Summarize email"; runNextStep(extraNote = prompt) }
