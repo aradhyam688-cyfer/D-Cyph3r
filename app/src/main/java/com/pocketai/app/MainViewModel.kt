@@ -331,7 +331,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         topP = prefs.getFloat("topP", 0.9f),
         topK = prefs.getInt("topK", 40),
         threads = prefs.getInt("threads", 4),
-        maxTokens = prefs.getInt("maxTok", 256),
+        maxTokens = prefs.getInt("maxTok", 512),
         preset = prefs.getString("preset", "Balanced") ?: "Balanced",
         autoUnloadOnBg = prefs.getBoolean("autoUnload", false),
         systemPrompt = prefs.getString("sysPrompt", "") ?: "",
@@ -840,7 +840,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val queries = planSearchQueries(topic, defaultQueries)
             appendMessage("Tool", "Searching web for:\n- ${queries.joinToString("\n- ")}")
             val gathered = linkedSetOf<String>()
-            val deepPages = CloudHelper.fetchDeepResearchPages(queries.first(), 2)
+            val deepPages = CloudHelper.fetchDeepResearchPages(queries.first(), 4)
             deepPages.forEach { (url, body) -> gathered.add("[$url] $body") }
             for (q in queries) {
                 checkThermalBatterySafe()?.let { w -> _isGenerating.value = false; appendMessage("Tool", w); return@launch }
@@ -856,7 +856,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (fullFacts.isBlank()) { _isGenerating.value = false; appendMessage("Assistant", "No web research results found for '$cleanTopic'."); return@launch }
             appendMessage("Tool", "Research (${gathered.size} findings):\n$fullFacts")
             val modelSlice = if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) fullFacts.take(2200) else fullFacts.take(420)
-            val prompt = if (Regex("""(?i)\b(?:how to|guide|steps|tutorial|setup|workflow|pipeline)\b""").containsMatchIn(topic)) "Write a numbered Step 1, Step 2, Step 3 guide for '$cleanTopic' using ONLY facts below:\n$modelSlice" else "Summarize key facts about '$cleanTopic' concisely using ONLY facts below (do not invent names or events):\n$modelSlice"
+            val prompt = if (Regex("""(?i)\b(?:how to|guide|steps|tutorial|setup|workflow|pipeline)\b""").containsMatchIn(topic)) "Write a numbered Step 1, Step 2, Step 3 guide for '$cleanTopic' using ONLY facts below:\n$modelSlice" else "Explain key facts about '$cleanTopic' in 2-3 detailed paragraphs using ONLY facts below (do not invent names or events):\n$modelSlice"
             if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
             else if (isLoaded) { System.gc(); _isNavigating.value = true; activeGoal = topic; runNextStep(extraNote = prompt); return@launch }
             else appendMessage("Assistant", fullFacts)
@@ -1276,7 +1276,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 else {
                     _isNavigating.value = true
                     val webCtx = if (_liveWeb.value && isOnline()) CloudHelper.fetchWebText(trimmed) else ""
-                    runNextStep(extraNote = if (webCtx.isNotBlank()) "Live web context:\n$webCtx\n\nAnswer concisely in English." else null)
+                    runNextStep(extraNote = if (webCtx.isNotBlank()) "Live web context:\n$webCtx\n\nAnswer in full detail in English." else null)
                 }
             }
             return
@@ -1292,7 +1292,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val topicQ = trimmed.replaceFirst(Regex("""(?i)^summari[sz]e\s+"""), "").trim()
             val useWeb = (_liveWeb.value || isSummTopic) && isOnline()
             val webCtx = if (useWeb) CloudHelper.fetchWebText(if (isSummTopic) topicQ else trimmed).take(550) else ""
-            runNextStep(extraNote = if (webCtx.isNotBlank()) "Live web context:\n$webCtx\n\nAnswer the user's request concisely in English." else null)
+            runNextStep(extraNote = if (webCtx.isNotBlank()) "Live web context:\n$webCtx\n\nAnswer the user's request in full detail in English." else null)
         }
     }
 
