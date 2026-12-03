@@ -74,7 +74,7 @@ object CloudHelper {
             // 0. DuckDuckGo HTML snippets
             val ddgH = runCatching { httpGet("https://html.duckduckgo.com/html/?q=" + Uri.encode(cleanQ)) }.getOrDefault("")
             Regex("""class="result__snippet"[^>]*>(.*?)</a>""", RegexOption.DOT_MATCHES_ALL).findAll(ddgH)
-                .map { it.groupValues[1].replace(Regex("<[^>]+>"), "").replace("&amp;", "&").replace("&#x27;", "'").trim() }
+                .map { it.groupValues[1].replace(Regex("<[^>]+>"), "").replace("&amp;", "&").replace("&#x27;", "'").replace("&quot;", "\"").trim() }
                 .filter { it.length > 25 && !fluffRe.containsMatchIn(it) }.take(4).forEach { out.add("- $it") }
 
             // 1. Bing HTML snippets (great for tutorials & general web)

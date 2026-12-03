@@ -833,7 +833,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
             appendMessage("Tool", "Researching '$topic' at device-safe pace...")
             val cleanTopic = topic.replace(Regex("""(?i)\b(?:on|how|to|setup|set|up|an|a|the|my|pc|that|can|make|making|all|and|for|itself|them|provide|me|about|collecting|create|handles|tasks|task)\b"""), " ").replace(Regex("""\s+"""), " ").trim().split(" ").take(12).joinToString(" ").ifBlank { topic }
-            val isDeep = cleanTopic.split(Regex("""\s+""")).size >= 5 || Regex("""(?i)\b(?:pipeline|architecture|how to|guide|vs|compare|deep|explain|workflow|system)\b""").containsMatchIn(cleanTopic)
+            val isHowTo = Regex("""(?i)\b(?:how to|guide|steps|tutorial|setup|workflow|pipeline)\b""").containsMatchIn(topic); val isDeep = isHowTo
             val defaultQueries = if (isDeep) listOf(cleanTopic, "$cleanTopic workflow steps", "$cleanTopic best tools") else listOf(cleanTopic, "$cleanTopic key facts")
             val queries = planSearchQueries(topic, defaultQueries)
             appendMessage("Tool", "Searching web for:\n- ${queries.joinToString("\n- ")}")
@@ -854,7 +854,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (fullFacts.isBlank()) { _isGenerating.value = false; appendMessage("Assistant", "No web research results found for '$cleanTopic'."); return@launch }
             appendMessage("Tool", "Research (${gathered.size} findings):\n$fullFacts")
             val modelSlice = if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) fullFacts.take(2200) else fullFacts.take(420)
-            val prompt = "Write a clear, numbered Step 1, Step 2, Step 3... guide for '$cleanTopic' using ONLY relevant facts below (ignore off-topic snippets):\n$modelSlice"
+            val prompt = if (Regex("""(?i)\b(?:how to|guide|steps|tutorial|setup|workflow|pipeline)\b""").containsMatchIn(topic)) "Write a numbered Step 1, Step 2, Step 3 guide for '$cleanTopic' using ONLY facts below:\n$modelSlice" else "Summarize key facts about '$cleanTopic' concisely using ONLY facts below (do not invent names or events):\n$modelSlice"
             if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
             else if (isLoaded) { System.gc(); _isNavigating.value = true; activeGoal = topic; runNextStep(extraNote = prompt); return@launch }
             else appendMessage("Assistant", fullFacts)
