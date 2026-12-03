@@ -855,7 +855,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val fullFacts = gathered.joinToString("\n").take(if (isDeep) 2600 else 1200)
             if (fullFacts.isBlank()) { _isGenerating.value = false; appendMessage("Assistant", "No web research results found for '$cleanTopic'."); return@launch }
             appendMessage("Tool", "Research (${gathered.size} findings):\n$fullFacts")
-            val modelSlice = if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) fullFacts.take(2200) else fullFacts.take(420)
+            val kwsR = cleanTopic.lowercase().split(Regex("\\s+")).filter { it.length >= 3 }
+            val ranked = gathered.flatMap { it.split(Regex("(?<=[.!?])\\s+|\\n+")) }
+                .map { it.replace("&quot;", "\"").replace("&amp;", "&").replace("&#39;", "'").trim() }
+                .filter { it.length > 25 }.distinct()
+                .sortedByDescending { ln -> val lw = ln.lowercase(); kwsR.count { lw.contains(it) } * 3 + (if (Regex("[A-Z][a-z]+.*,[ ]*[A-Z][a-z]+").containsMatchIn(ln) || Regex("(?i)\\b(crew|members|including|roster)\\b").containsMatchIn(ln)) 6 else if (Regex("[A-Z][a-z]+|\\d+").containsMatchIn(ln)) 1 else 0) }
+                .take(5).joinToString("\n")
+            val capR = if (_cloudConfig.value.apiKey.isNotBlank()) 2200 else if (_modelConfig.value.contextLength <= 600) 560 else 900
+            val modelSlice = ranked.ifBlank { fullFacts }.take(capR)
             val prompt = if (Regex("""(?i)\b(?:how to|guide|steps|tutorial|setup|workflow|pipeline)\b""").containsMatchIn(topic)) "Write a numbered Step 1, Step 2, Step 3 guide for '$cleanTopic' using ONLY facts below:\n$modelSlice" else "Explain key facts about '$cleanTopic' in 2-3 detailed paragraphs using ONLY facts below (do not invent names or events):\n$modelSlice"
             if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
             else if (isLoaded) { System.gc(); _isNavigating.value = true; activeGoal = topic; runNextStep(extraNote = prompt); return@launch }
