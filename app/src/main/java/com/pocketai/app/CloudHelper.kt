@@ -15,6 +15,17 @@ enum class CloudProvider(val label: String, val defaultModel: String) {
 object CloudHelper {
     private val keyIdx = java.util.concurrent.atomic.AtomicInteger(0)
     private val exhaustedKeys = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private var qPrefs: android.content.SharedPreferences? = null
+    fun init(ctx: android.content.Context) { if (qPrefs == null) qPrefs = ctx.applicationContext.getSharedPreferences("cloud_quota", android.content.Context.MODE_PRIVATE) }
+    private fun ptDate(): String = java.time.LocalDate.now(java.time.ZoneId.of("America/Los_Angeles")).toString()
+    fun dailyCap(model: String): Int = if (model.contains("lite", true) || model.isBlank()) 500 else 20
+    fun usedToday(key: String): Int = qPrefs?.getInt("${ptDate()}_${key.takeLast(8)}", 0) ?: 0
+    private fun markUsed(key: String) { val p = qPrefs ?: return; val k = "${ptDate()}_${key.takeLast(8)}"; p.edit().putInt(k, p.getInt(k, 0) + 1).apply() }
+    fun remainingDailyQuota(raw: String, model: String): Pair<Int, Int> {
+        pruneKeys(); val cap = dailyCap(model); val all = parseKeys(raw)
+        val rem = all.sumOf { k -> if (k in exhaustedKeys) 0 else (cap - usedToday(k)).coerceAtLeast(0) }
+        return rem to (all.size * cap)
+    }
     private fun pruneKeys() { val now = System.currentTimeMillis(); exhaustedKeys.entries.removeIf { now - it.value > 60_000L } }
     fun parseKeys(raw: String): List<String> = raw.split(Regex("""[,\s;]+""")).map { it.trim() }.filter { it.isNotBlank() }.distinct()
     fun keyStats(raw: String): Pair<Int, Int> {
@@ -137,6 +148,7 @@ object CloudHelper {
         var lastErr = "Unknown error"
         for (k in active) {
             try {
+                if (provider == CloudProvider.GEMINI) markUsed(k)
                 return when (provider) {
                     CloudProvider.GEMINI -> callGemini(k, chosenModel, prompt)
                     CloudProvider.OPENAI -> callOpenAI(k, chosenModel, prompt)

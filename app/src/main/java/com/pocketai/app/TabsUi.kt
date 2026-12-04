@@ -46,15 +46,16 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("API Key Bar • ${cloudCfg.provider.label}", style = MaterialTheme.typography.titleSmall, color = accentColor)
                     Surface(color = (if (remKeys > 0) Color(0xFF4ADE80) else Color(0xFFFF5252)).copy(alpha = 0.18f), shape = RoundedCornerShape(12.dp)) {
-                        Text(if (totKeys == 0) "No Keys" else "$remKeys/$totKeys Remaining", modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = if (remKeys > 0) Color(0xFF4ADE80) else Color(0xFFFF5252))
+                        Text(if (totKeys == 0) "No Keys" else "$remDaily/$totDaily Today (PT)", modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = if (remKeys > 0) Color(0xFF4ADE80) else Color(0xFFFF5252))
                     }
                 }
                 Text("Model: ${cloudCfg.model} • Add comma-separated keys in API for auto-rotation", style = MaterialTheme.typography.labelSmall, color = Color(0xFF9C9CA8))
-                if (totKeys > 0) { LinearProgressIndicator(progress = { remKeys.toFloat() / totKeys }, modifier = Modifier.fillMaxWidth().height(8.dp), color = if (remKeys * 2 > totKeys) Color(0xFF4ADE80) else if (remKeys > 0) Color(0xFFFACC15) else Color(0xFFFF5252), trackColor = Color(0x22FFFFFF)) }
+                if (totKeys > 0) { LinearProgressIndicator(progress = { (if (totDaily == 0) 0f else remDaily.toFloat() / totDaily) }, modifier = Modifier.fillMaxWidth().height(8.dp), color = if (remDaily * 2 > totDaily) Color(0xFF4ADE80) else if (remDaily > 0) Color(0xFFFACC15) else Color(0xFFFF5252), trackColor = Color(0x22FFFFFF)) }
                 if (keyItems.isNotEmpty()) {
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         keyItems.forEachIndexed { i, (k, ok) ->
-                            val masked = "Key ${i + 1} (••${k.takeLast(4)})"
+                            val remK = if (ok) (keyCap - CloudHelper.usedToday(k)).coerceAtLeast(0) else 0
+                            val masked = "Key ${i + 1} (••${k.takeLast(4)}) $remK/$keyCap"
                             Surface(color = Color(0x16FFFFFF), shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, if (ok) Color(0xFF4ADE80) else Color(0xFFFF5252))) {
                                 Text(if (ok) "● $masked" else "✕ $masked", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = if (ok) Color(0xFFD1FAE5) else Color(0xFFFCA5A5))
                             }

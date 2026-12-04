@@ -219,7 +219,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _messages.value = messageDao.getAll().map { ChatMessage(it.role, it.text) }
             cachedFacts = memoryDao.getAll().map { it.fact }
             _memoryCount.value = cachedFacts.size
-            refreshAnalyticsAndKb()
+            CloudHelper.init(getApplication()); refreshAnalyticsAndKb()
             PocketAccessibilityService.onFloatingQuery = { q, cb -> handleFloatingScreenQuery(q, cb) }
             if (_autoLoadLast.value) {
                 delay(1500L)
