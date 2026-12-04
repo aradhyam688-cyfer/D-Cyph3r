@@ -50,6 +50,7 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
                     }
                 }
                 Text("Model: ${cloudCfg.model} • Add comma-separated keys in API for auto-rotation", style = MaterialTheme.typography.labelSmall, color = Color(0xFF9C9CA8))
+                if (totKeys > 0) { LinearProgressIndicator(progress = { remKeys.toFloat() / totKeys }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)), color = if (remKeys * 2 > totKeys) Color(0xFF4ADE80) else if (remKeys > 0) Color(0xFFFACC15) else Color(0xFFFF5252), trackColor = Color(0x22FFFFFF)) }
                 if (keyItems.isNotEmpty()) {
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         keyItems.forEachIndexed { i, (k, ok) ->
