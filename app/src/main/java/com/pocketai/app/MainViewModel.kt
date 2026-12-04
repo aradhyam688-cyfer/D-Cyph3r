@@ -837,7 +837,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val cleanTopic = topic.replace(Regex("""(?i)\b(?:on|how|to|setup|set|up|an|a|the|my|pc|that|can|make|making|all|and|for|itself|them|provide|me|about|collecting|create|handles|tasks|task)\b"""), " ").replace(Regex("""\s+"""), " ").trim().split(" ").take(12).joinToString(" ").ifBlank { topic }
             val isHowTo = Regex("""(?i)\b(?:how to|guide|steps|tutorial|setup|workflow|pipeline)\b""").containsMatchIn(topic); val isDeep = isHowTo
             val defaultQueries = if (isDeep) listOf(cleanTopic, "$cleanTopic workflow steps", "$cleanTopic best tools") else listOf(cleanTopic, "$cleanTopic key facts")
-            val queries = planSearchQueries(topic, defaultQueries)
+            val queries = listOf(cleanTopic, "$cleanTopic explained").distinct()
             appendMessage("Tool", "Searching web for:\n- ${queries.joinToString("\n- ")}")
             val gathered = linkedSetOf<String>()
             val deepPages = CloudHelper.fetchDeepResearchPages(queries.first(), 4)
@@ -848,11 +848,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val kws = cleanTopic.lowercase().split(Regex("""\s+""")).filter { it.length >= 3 }
                 res.lines().map { it.trim() }.filter { line ->
                     val low = line.lowercase()
-                    line.length > 20 && kws.count { low.contains(it) } >= minOf(2, kws.size)
+                    line.length > 20 && (kws.isEmpty() || kws.any { low.contains(it) })
                 }.forEach { gathered.add(it) }
                 delay(650L)
             }
-            val fullFacts = gathered.joinToString("\n").take(if (isDeep) 2600 else 1200)
+            val fullFacts = gathered.joinToString("\n").take(if (_cloudConfig.value.apiKey.isNotBlank()) 4500 else if (isDeep) 2600 else 1200)
             if (fullFacts.isBlank()) { _isGenerating.value = false; appendMessage("Assistant", "No web research results found for '$cleanTopic'."); return@launch }
             appendMessage("Tool", "Research (${gathered.size} findings):\n$fullFacts")
             val kwsR = cleanTopic.lowercase().split(Regex("\\s+")).filter { it.length >= 3 }
@@ -864,7 +864,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val capR = if (_cloudConfig.value.apiKey.isNotBlank()) 2200 else if (_modelConfig.value.contextLength <= 600) 560 else 900
             val modelSlice = ranked.ifBlank { fullFacts }.take(capR)
             val prompt = if (Regex("""(?i)\b(?:how to|guide|steps|tutorial|setup|workflow|pipeline)\b""").containsMatchIn(topic)) "Write a numbered Step 1, Step 2, Step 3 guide for '$cleanTopic' using ONLY facts below:\n$modelSlice" else "Explain key facts about '$cleanTopic' in 2-3 detailed paragraphs using ONLY facts below (do not invent names or events):\n$modelSlice"
-            if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
+            if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) { val cfg = _cloudConfig.value; val sys = _modelConfig.value.systemPrompt.ifBlank { "You are ${_voiceConfig.value.agentName}, an intelligent AI." }; val ans = CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, "$sys\n\nSynthesize a thorough, accurate answer for '$topic' using these live web findings:\n$fullFacts"); _isGenerating.value = false; logUsage(cfg.provider.label, topic, 0L, !ans.startsWith("Cloud error")); appendMessage("Cloud (${cfg.provider.label})", ans) }
             else if (isLoaded) { System.gc(); _isNavigating.value = true; activeGoal = topic; runNextStep(extraNote = prompt); return@launch }
             else appendMessage("Assistant", fullFacts)
             } finally { if (!_isNavigating.value) _isGenerating.value = false }
@@ -1384,7 +1384,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             appendMessage("Tool", "OCR extracted ${ocrText.length} chars")
             val prompt = "$userPrompt\n\nExtracted image text:\n${ocrText.take(1400)}"
             if (isLoaded) { _isNavigating.value = true; activeGoal = userPrompt; runNextStep(extraNote = prompt) }
-            else if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
+            else if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) { val cfg = _cloudConfig.value; val sys = _modelConfig.value.systemPrompt.ifBlank { "You are ${_voiceConfig.value.agentName}, an intelligent AI." }; val ans = CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, "$sys\n\nSynthesize a thorough, accurate answer for '$topic' using these live web findings:\n$fullFacts"); _isGenerating.value = false; logUsage(cfg.provider.label, topic, 0L, !ans.startsWith("Cloud error")); appendMessage("Cloud (${cfg.provider.label})", ans) }
             else appendMessage("Assistant", ocrText)
         }
     }
@@ -1400,7 +1400,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val prompt = "Summarize and prioritize these notifications concisely in English:\n$grouped"
         if (isLoaded) { _isNavigating.value = true; activeGoal = "Summarize notifications"; runNextStep(extraNote = prompt) }
-        else if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
+        else if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) { val cfg = _cloudConfig.value; val sys = _modelConfig.value.systemPrompt.ifBlank { "You are ${_voiceConfig.value.agentName}, an intelligent AI." }; val ans = CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, "$sys\n\nSynthesize a thorough, accurate answer for '$topic' using these live web findings:\n$fullFacts"); _isGenerating.value = false; logUsage(cfg.provider.label, topic, 0L, !ans.startsWith("Cloud error")); appendMessage("Cloud (${cfg.provider.label})", ans) }
         else appendMessage("Assistant", grouped)
     }
 
@@ -1816,7 +1816,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
                 val cleanPdf = resolvedPdf.lines().map { it.trim() }.filter { it.count { c -> c.isLetterOrDigit() } >= 3 }.joinToString("\n").ifBlank { resolvedPdf }
                 val prompt = "Summarize this document cleanly using 4-5 bullets:\n${cleanPdf.take(if (useCloud) 2400 else 1200)}"
-                if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
+                if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) { val cfg = _cloudConfig.value; val sys = _modelConfig.value.systemPrompt.ifBlank { "You are ${_voiceConfig.value.agentName}, an intelligent AI." }; val ans = CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, "$sys\n\nSynthesize a thorough, accurate answer for '$topic' using these live web findings:\n$fullFacts"); _isGenerating.value = false; logUsage(cfg.provider.label, topic, 0L, !ans.startsWith("Cloud error")); appendMessage("Cloud (${cfg.provider.label})", ans) }
                 else if (isLoaded) { _isNavigating.value = true; activeGoal = "Summarize PDF"; runNextStep(extraNote = prompt) }
                 else appendMessage("Assistant", resolvedPdf.lines().take(8).joinToString("\n"))
                 true to "Summarized PDF"
@@ -1837,7 +1837,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (body.length < 40) return false to "Could not read email text on screen"
                 val useCloud = _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value
                 val prompt = "Summarize this email concisely (Sender, Subject, Key Points, Action Needed) in English:\n${body.take(if (useCloud) 1400 else 650)}"
-                if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
+                if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) { val cfg = _cloudConfig.value; val sys = _modelConfig.value.systemPrompt.ifBlank { "You are ${_voiceConfig.value.agentName}, an intelligent AI." }; val ans = CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, "$sys\n\nSynthesize a thorough, accurate answer for '$topic' using these live web findings:\n$fullFacts"); _isGenerating.value = false; logUsage(cfg.provider.label, topic, 0L, !ans.startsWith("Cloud error")); appendMessage("Cloud (${cfg.provider.label})", ans) }
                 else if (isLoaded) { _isNavigating.value = true; activeGoal = "Summarize email"; runNextStep(extraNote = prompt) }
                 else appendMessage("Assistant", body.lines().take(8).joinToString("\n"))
                 true to "Summarized email"
