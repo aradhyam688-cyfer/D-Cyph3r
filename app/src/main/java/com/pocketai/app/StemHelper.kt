@@ -44,8 +44,9 @@ object StemHelper {
 
     fun eval(raw: String): Double? = runCatching {
         val s = raw.replace(" ", "").replace("×", "*").replace("÷", "/").replace("pi", PI.toString(), true)
-        var pos = 0
-        fun ch() = if (pos < s.length) s[pos] else '\u0000'
+        val parser = object {
+            var pos = 0
+            fun ch() = if (pos < s.length) s[pos] else '\u0000'
         fun parseExpr(): Double {
             var x = parseTerm()
             while (ch() == '+' || ch() == '-') { val op = s[pos++]; val y = parseTerm(); x = if (op == '+') x + y else x - y }
@@ -87,8 +88,9 @@ object StemHelper {
                 }
             }
         }
-        val v = parseExpr()
-        if (pos == s.length && v.isFinite()) v else null
+        }
+        val v = parser.parseExpr()
+        if (parser.pos == s.length && v.isFinite()) v else null
     }.getOrNull()
 
     fun buildStemHint(q: String): String {
