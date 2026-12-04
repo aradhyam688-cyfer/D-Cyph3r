@@ -255,6 +255,31 @@ fun ToolsManagerTab(
             }
         }
 
+        val projs by vm.projects.collectAsState()
+        val activeProj by vm.activeProjectId.collectAsState()
+        var projName by remember { mutableStateOf("") }
+        Surface(color = Color(0x18FFFFFF), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Task & Project Chats", style = MaterialTheme.typography.titleMedium, color = accentColor)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(value = projName, onValueChange = { projName = it }, label = { Text("Project / Task name") }, modifier = Modifier.weight(1f), singleLine = true)
+                    Button(onClick = { vm.newProject(projName); projName = "" }) { Text("+ New") }
+                    OutlinedButton(onClick = { vm.saveCurrentProject(projName.ifBlank { projs.firstOrNull { it.id == activeProj }?.name ?: "" }); projName = "" }) { Text("Save") }
+                }
+                projs.forEach { pr ->
+                    val isAct = pr.id == activeProj
+                    Surface(color = if (isAct) accentColor.copy(alpha = 0.16f) else Color(0x10FFFFFF), shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, if (isAct) accentColor else dynBorder), modifier = Modifier.fillMaxWidth()) {
+                        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${pr.name} (${pr.msgCount} msgs)", color = if (isAct) accentColor else Color.White, style = MaterialTheme.typography.bodyMedium)
+                            }
+                            TextButton(onClick = { vm.switchProject(pr.id) }) { Text(if (isAct) "Active" else "Open", color = accentColor) }
+                            IconButton(onClick = { vm.deleteProject(pr.id) }) { Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = Color(0xFFFF6B6B)) }
+                        }
+                    }
+                }
+            }
+        }
         if (devMode && devLogs.isNotEmpty()) {
             Surface(color = Color(0x1AFFFFFF), shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

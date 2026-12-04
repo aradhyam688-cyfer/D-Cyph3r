@@ -549,6 +549,13 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                     }
                     OutlinedTextField(value = keyText, onValueChange = { keyText = it }, label = { Text("${selProvider.label} API Key(s)") }, maxLines = 3)
                     OutlinedTextField(value = modelText, onValueChange = { modelText = it }, label = { Text("Model ID") }, singleLine = true)
+                    if (selProvider == CloudProvider.GEMINI) {
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-4-hydrogen").forEach { gm ->
+                                FilterChip(selected = modelText == gm, onClick = { modelText = gm }, label = { Text(gm.removePrefix("gemini-")) })
+                            }
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = autoHelp, onCheckedChange = { autoHelp = it })
                         Text("Auto-ask Cloud when struggling")

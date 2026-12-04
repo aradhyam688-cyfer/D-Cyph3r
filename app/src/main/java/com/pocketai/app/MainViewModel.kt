@@ -88,6 +88,8 @@ data class VoiceConfig(
     val wakeWord: String = "ultron"
 )
 
+data class ChatProject(val id: String, val name: String, val systemPrompt: String, val msgCount: Int)
+
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.get(application)
@@ -181,6 +183,56 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _status = MutableStateFlow("No model loaded")
     val status = _status.asStateFlow()
 
+    private val _projects = MutableStateFlow<List<ChatProject>>(emptyList())
+    val projects = _projects.asStateFlow()
+    private val _activeProjectId = MutableStateFlow("")
+    val activeProjectId = _activeProjectId.asStateFlow()
+    private fun projFile() = File(getApplication<Application>().filesDir, "projects.json")
+    private fun readProjArr(): JSONArray = runCatching { val f = projFile(); if (f.exists()) JSONArray(f.readText()) else JSONArray() }.getOrDefault(JSONArray())
+    private fun syncProjList(arr: JSONArray) {
+        _projects.value = (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            ChatProject(o.getString("id"), o.getString("name"), o.optString("sys", ""), o.getJSONArray("msgs").length())
+        }
+    }
+    fun saveCurrentProject(name: String) {
+        val clean = name.trim().ifBlank { "Project ${ _projects.value.size + 1 }" }
+        viewModelScope.launch(Dispatchers.IO) {
+            val arr = readProjArr(); val id = _activeProjectId.value.ifBlank { java.util.UUID.randomUUID().toString().take(8) }
+            val msgs = JSONArray().apply { _messages.value.forEach { put(JSONObject().put("r", it.role).put("t", it.text)) } }
+            val obj = JSONObject().put("id", id).put("name", clean).put("sys", _modelConfig.value.systemPrompt).put("msgs", msgs)
+            val out = JSONArray(); var rep = false
+            for (i in 0 until arr.length()) { val it = arr.getJSONObject(i); if (it.getString("id") == id) { out.put(obj); rep = true } else out.put(it) }
+            if (!rep) out.put(obj)
+            projFile().writeText(out.toString()); _activeProjectId.value = id; syncProjList(out)
+        }
+    }
+    fun newProject(name: String) {
+        if (_activeProjectId.value.isNotBlank() && _messages.value.isNotEmpty()) saveCurrentProject(_projects.value.firstOrNull { it.id == _activeProjectId.value }?.name ?: "Saved")
+        _activeProjectId.value = java.util.UUID.randomUUID().toString().take(8)
+        clearChat(); saveCurrentProject(name)
+    }
+    fun switchProject(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val arr = readProjArr()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                if (o.getString("id") == id) {
+                    val ms = o.getJSONArray("msgs"); val loaded = (0 until ms.length()).map { j -> val m = ms.getJSONObject(j); ChatMessage(m.getString("r"), m.getString("t")) }
+                    messageDao.clearAll(); loaded.forEach { messageDao.insert(MessageEntity(role = it.role, text = it.text)) }
+                    _messages.value = loaded; _activeProjectId.value = id
+                    saveModelConfig(_modelConfig.value.copy(systemPrompt = o.optString("sys", ""))); break
+                }
+            }
+        }
+    }
+    fun deleteProject(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val arr = readProjArr(); val out = JSONArray()
+            for (i in 0 until arr.length()) { val o = arr.getJSONObject(i); if (o.getString("id") != id) out.put(o) }
+            projFile().writeText(out.toString()); if (_activeProjectId.value == id) _activeProjectId.value = ""; syncProjList(out)
+        }
+    }
     private val _isGenerating = MutableStateFlow(false)
     val isGenerating = _isGenerating.asStateFlow()
 
@@ -219,7 +271,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _messages.value = messageDao.getAll().map { ChatMessage(it.role, it.text) }
             cachedFacts = memoryDao.getAll().map { it.fact }
             _memoryCount.value = cachedFacts.size
-            CloudHelper.init(getApplication()); refreshAnalyticsAndKb()
+            CloudHelper.init(getApplication()); syncProjList(readProjArr()); refreshAnalyticsAndKb()
             PocketAccessibilityService.onFloatingQuery = { q, cb -> handleFloatingScreenQuery(q, cb) }
             if (_autoLoadLast.value) {
                 delay(1500L)
