@@ -27,6 +27,8 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
     val cloudCfg by vm.cloudConfig.collectAsState()
     var keyTick by remember { mutableStateOf(0) }
     val (remKeys, totKeys) = remember(cloudCfg.apiKey, keyTick) { CloudHelper.keyStats(cloudCfg.apiKey) }
+    val (remDaily, totDaily) = remember(cloudCfg.apiKey, cloudCfg.model, events.size, keyTick) { CloudHelper.remainingDailyQuota(cloudCfg.apiKey, cloudCfg.model) }
+    val keyCap = remember(cloudCfg.model) { CloudHelper.dailyCap(cloudCfg.model) }
     val keyItems = remember(cloudCfg.apiKey, keyTick) { CloudHelper.keyListWithStatus(cloudCfg.apiKey) }
     val total = events.size.coerceAtLeast(1)
     val okRate = if (events.isEmpty()) 100 else (events.count { it.success } * 100 / events.size)

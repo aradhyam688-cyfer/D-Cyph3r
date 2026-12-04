@@ -23,15 +23,15 @@ object CloudHelper {
     private fun markUsed(key: String) { val p = qPrefs ?: return; val k = "${ptDate()}_${key.takeLast(8)}"; p.edit().putInt(k, p.getInt(k, 0) + 1).apply() }
     fun remainingDailyQuota(raw: String, model: String): Pair<Int, Int> {
         pruneKeys(); val cap = dailyCap(model); val all = parseKeys(raw)
-        val rem = all.sumOf { k -> if (k in exhaustedKeys) 0 else (cap - usedToday(k)).coerceAtLeast(0) }
+        val rem = all.sumOf { k -> if (exhaustedKeys.containsKey(k)) 0 else (cap - usedToday(k)).coerceAtLeast(0) }
         return rem to (all.size * cap)
     }
     private fun pruneKeys() { val now = System.currentTimeMillis(); exhaustedKeys.entries.removeIf { now - it.value > 60_000L } }
     fun parseKeys(raw: String): List<String> = raw.split(Regex("""[,\s;]+""")).map { it.trim() }.filter { it.isNotBlank() }.distinct()
     fun keyStats(raw: String): Pair<Int, Int> {
-        pruneKeys(); val all = parseKeys(raw); val rem = all.count { it !in exhaustedKeys }; return rem to all.size
+        pruneKeys(); val all = parseKeys(raw); val rem = all.count { !exhaustedKeys.containsKey(it) }; return rem to all.size
     }
-    fun keyListWithStatus(raw: String): List<Pair<String, Boolean>> { pruneKeys(); return parseKeys(raw).map { it to (it !in exhaustedKeys) } }
+    fun keyListWithStatus(raw: String): List<Pair<String, Boolean>> { pruneKeys(); return parseKeys(raw).map { it to (!exhaustedKeys.containsKey(it)) } }
     fun resetExhaustedKeys() { exhaustedKeys.clear() }
 
     fun fetchDeepResearchPages(query: String, maxPages: Int = 4): List<Pair<String, String>> {
@@ -142,7 +142,7 @@ object CloudHelper {
         if (keys.isEmpty()) return "Cloud Help: No API key set. Tap API to add one."
         val chosenModel = model.ifBlank { provider.defaultModel }
         pruneKeys()
-        val avail = keys.filter { it !in exhaustedKeys }.ifEmpty { exhaustedKeys.clear(); keys }
+        val avail = keys.filter { !exhaustedKeys.containsKey(it) }.ifEmpty { exhaustedKeys.clear(); keys }
         val rot = if (avail.isEmpty()) 0 else (keyIdx.getAndIncrement() and 0x7fffffff) % avail.size
         val active = avail.drop(rot) + avail.take(rot)
         var lastErr = "Unknown error"
