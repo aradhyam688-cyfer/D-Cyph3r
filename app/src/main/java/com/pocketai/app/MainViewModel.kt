@@ -1293,6 +1293,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else appendMessage("Tool", "Load a .gguf model or set a Cloud API key first.")
             return
         }
+        val isComplex = Regex("""(?i)\b(?:integral|derivative|differentiate|matrix|eigen|theorem|proof|organic|mechanism|redox|quantum|thermodynamics|debug|refactor|kotlin|python|java|sql|algorithm|regex|script|stacktrace|compare|pros\s+and\s+cons|essay|detailed\s+analysis)\b""").containsMatchIn(trimmed) || trimmed.length > 180
+        if (isComplex && _cloudConfig.value.autoHelp && _cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value && isOnline()) {
+            askCloudForHelp(trimmed); return
+        }
         _isNavigating.value = true
         viewModelScope.launch(Dispatchers.IO) {
             val isSummTopic = Regex("""(?i)^summari[sz]e\s+""").containsMatchIn(trimmed)
