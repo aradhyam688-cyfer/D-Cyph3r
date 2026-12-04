@@ -31,7 +31,7 @@ object CloudHelper {
     fun keyStats(raw: String): Pair<Int, Int> {
         pruneKeys(); val all = parseKeys(raw); val rem = all.count { it !in exhaustedKeys }; return rem to all.size
     }
-    fun keyListWithStatus(raw: String): List<Pair<String, Boolean>> = pruneKeys(); parseKeys(raw).map { it to (it !in exhaustedKeys) }
+    fun keyListWithStatus(raw: String): List<Pair<String, Boolean>> { pruneKeys(); return parseKeys(raw).map { it to (it !in exhaustedKeys) } }
     fun resetExhaustedKeys() { exhaustedKeys.clear() }
 
     fun fetchDeepResearchPages(query: String, maxPages: Int = 4): List<Pair<String, String>> {
