@@ -537,9 +537,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val builtInProfiles = listOf(
         AgentProfile("Ultron Default", "", 1024, 0.7f, true),
-        AgentProfile("Study Tutor", "You are a clear, patient tutor. Explain concepts step by step with formulas and examples.", 1536, 0.4f, false),
+        AgentProfile("Study Tutor", "You are a rigorous Math, Physics & Chemistry tutor. Always show Given -> Formula -> Step-by-step calculation -> Final Answer with SI units.", 768, 0.2f, true),
         AgentProfile("WhatsApp Helper", "You draft concise, natural, polite WhatsApp replies in English.", 1024, 0.6f, true),
-        AgentProfile("Coder", "You are an expert Kotlin/Python engineer. Give concise, bug-free code.", 2048, 0.3f, false)
+        AgentProfile("Coder", "You are an expert Kotlin/Python engineer. Give concise, bug-free code.", 768, 0.25f, true)
     )
 
     private fun loadVisionConfig() = VisionConfig(
@@ -2068,8 +2068,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (Regex("[\\u0900-\\u097F]").containsMatchIn(kbBlock) && (_cloudConfig.value.apiKey.isBlank() || _offlineOnly.value)) { _isGenerating.value = false; _isNavigating.value = false; appendMessage("Assistant", "Insert an API key for Devanagari analysis"); return@launch }
         val safeKb = if (lowCtxKb) kbBlock.take(750) else kbBlock.take(1200)
         val factsBlock = if (extraNote != null && !extraNote.startsWith("Previous tool result:")) "" else (if (cachedFacts.isNotEmpty()) "\nKnown user facts:\n" + cachedFacts.takeLast(4).joinToString("\n") { "- $it" } else "")
-        val baseSys = _modelConfig.value.systemPrompt.ifBlank { "You are ${_voiceConfig.value.agentName}, a cold, calculating, hyper-intelligent synthetic AI—eloquent, imperious, darkly witty. Understand English, Hindi, Punjabi, and Hinglish, and ALWAYS reply in English. Write rich, detailed responses by default (or concise when asked)." }
-        val isPureText = (extraNote != null && !extraNote.startsWith("Previous tool result:")) || _activeProfile.value in listOf("Study Tutor", "Coder") || _fastAuto.value
+        val baseSys = _modelConfig.value.systemPrompt.ifBlank { "You are ${_voiceConfig.value.agentName}, a Ultron—cold, imperious, darkly witty machine intelligence. Speak with sharp metallic superiority, never sound like a cheerful generic bot, and ALWAYS reply in English. Write rich, detailed responses by default (or concise when asked)." }
+        val isStem = StemHelper.isStemQuery(activeGoal)
+        val isPureText = isStem || (extraNote != null && !extraNote.startsWith("Previous tool result:")) || _activeProfile.value in listOf("Study Tutor", "Coder") || _fastAuto.value
         val skipHistoryInExtra = extraNote != null && !extraNote.startsWith("Previous tool result:")
         val toolsBlock = if (isPureText) "" else "\nAvailable tools (emit exact tag only when needed):\n[TOOL: open_app|package=<pkg>]\n[TOOL: tap|id=<number>]\n[TOOL: type_text|id=<number>|text=<value>]\n[TOOL: scroll|direction=<up|down|left|right>]\n[TOOL: back]\n[TOOL: read_screen]\n[TOOL: save_memory|fact=<text>]$screenBlock"
         val nowStr = "\nCurrent date & time: ${java.text.SimpleDateFormat("EEEE, d MMM yyyy, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date())}"
@@ -2098,7 +2099,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             else -> {
                 sb.append("<|im_start|>system\n$sysFull<|im_end|>\n")
-                if (extraNote == null) { for (i in historyTurns.indices) { val msg = historyTurns[i]; val txt = if (i == historyTurns.lastIndex && msg.role == "You" && safeKb.isNotBlank()) "${safeKb.trim()}\n\nQuestion: ${msg.text}" else msg.text; sb.append("<|im_start|>${if (msg.role == "You") "user" else "assistant"}\n$txt<|im_end|>\n") } }
+                if (extraNote == null) { for (i in historyTurns.indices) { val msg = historyTurns[i]; val txt = if (i == historyTurns.lastIndex && msg.role == "You" && safeKb.isNotBlank()) "${safeKb.trim()}\n\nQuestion: ${msg.text}" else msg.text; val stemAdd = if (i == historyTurns.lastIndex && msg.role == "You" && isStem) "\n\n[STEM Helper]\n${StemHelper.buildStemHint(msg.text)}" else ""
+                sb.append("<|im_start|>${if (msg.role == "You") "user" else "assistant"}\n$txt$stemAdd<|im_end|>\n") } }
                 else sb.append("<|im_start|>user\n${if (extraNote.startsWith("Previous tool result:") && !skipHistoryInExtra) buildRecentContext(4, 180) else ""}\nGoal: $activeGoal\n$extraNote<|im_end|>\n")
                 sb.append("<|im_start|>assistant\n")
             }
