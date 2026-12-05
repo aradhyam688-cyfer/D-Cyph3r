@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -116,7 +117,7 @@ fun HorizonGlowBackground(primary: Color, glowIntensity: Float) {
     val secondary = Color(0xFF8B5CF6)
     Canvas(modifier = Modifier.fillMaxSize().clipToBounds()) {
         val w = size.width; val h = size.height
-        androidx.compose.ui.graphics.drawscope.scale(scaleX = 1.55f, scaleY = 0.85f, pivot = androidx.compose.ui.geometry.Offset(w * 0.5f, h)) {
+        scale(scaleX = 1.55f, scaleY = 0.85f, pivot = androidx.compose.ui.geometry.Offset(w * 0.5f, h)) {
             val pCenter = androidx.compose.ui.geometry.Offset(w * (0.45f + 0.08f * kotlin.math.cos(angle)), h * 0.96f)
             drawCircle(
                 brush = Brush.radialGradient(
