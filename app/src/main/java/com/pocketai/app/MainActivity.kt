@@ -183,7 +183,7 @@ private fun GlassPillNavBar(activeTab: Int, accentColor: Color, borderColor: Col
 }
 
 @Composable
-private fun ColorWheelPicker(selectedColor: Color, onColorChange: (Color) -> Unit) {
+fun ColorWheelPicker(selectedColor: Color, onColorChange: (Color) -> Unit) {
     var valBright by remember { mutableStateOf(1f) }
     var lastHue by remember { mutableStateOf(0f) }
     var lastSat by remember { mutableStateOf(0.8f) }
