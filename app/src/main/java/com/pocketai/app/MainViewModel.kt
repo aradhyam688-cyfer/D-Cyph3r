@@ -2070,8 +2070,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) { runCatching { llamaHelper.stopPrediction() } }
     }
 
-    private fun if (_voiceConfig.value.wakeMode && reply.isNotBlank()) WakeWordService.postReply(getApplication(), _voiceConfig.value.agentName, reply)
-                        handleTurnCompletion() {
+    private fun handleTurnCompletion() {
         val msgPerson = pendingMsgPerson
         if (msgPerson != null) {
             val msgText = _messages.value.lastOrNull()?.text.orEmpty().replace(Regex("""\[TOOL:[^\]]+\]"""), "").trim()
