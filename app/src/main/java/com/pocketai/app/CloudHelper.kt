@@ -151,6 +151,36 @@ object CloudHelper {
         }
     }
 
+    fun askGeminiMedia(apiKey: String, model: String, prompt: String, mimeType: String, base64Data: String): String {
+        pruneKeys()
+        val keys = parseKeys(apiKey); if (keys.isEmpty()) return "Cloud Help: No API key set."
+        val avail = keys.filter { !exhaustedKeys.containsKey(it) }.ifEmpty { exhaustedKeys.clear(); keys }
+        val rot = if (avail.isEmpty()) 0 else (keyIdx.getAndIncrement() and 0x7fffffff) % avail.size
+        val active = avail.drop(rot) + avail.take(rot)
+        val chosen = model.ifBlank { CloudProvider.GEMINI.defaultModel }
+        var lastErr = "Unknown error"
+        for (k in active) {
+            try {
+                markUsed(k)
+                val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$chosen:generateContent?key=$k")
+                val parts = JSONArray()
+                    .put(JSONObject().put("inline_data", JSONObject().put("mime_type", mimeType).put("data", base64Data)))
+                    .put(JSONObject().put("text", prompt))
+                val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts)))
+                val resp = postJson(url, body.toString(), emptyMap())
+                return JSONObject(resp).getJSONArray("candidates").getJSONObject(0)
+                    .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text").trim()
+            } catch (e: Exception) {
+                lastErr = e.message ?: "Error"
+                if (lastErr.contains("429") || lastErr.contains("quota", true) || lastErr.contains("RESOURCE_EXHAUSTED", true)) {
+                    exhaustedKeys[k] = System.currentTimeMillis(); continue
+                }
+                return "Cloud error (Gemini): $lastErr"
+            }
+        }
+        return "Cloud error (Gemini): All keys exhausted ($lastErr)"
+    }
+
     fun ask(provider: CloudProvider, apiKey: String, model: String, prompt: String): String {
         val keys = parseKeys(apiKey)
         if (keys.isEmpty()) return "Cloud Help: No API key set. Tap API to add one."

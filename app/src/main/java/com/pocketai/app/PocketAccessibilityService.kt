@@ -859,6 +859,32 @@ class PocketAccessibilityService : AccessibilityService() {
     private val ocrExec = java.util.concurrent.Executors.newSingleThreadExecutor()
     @Volatile private var lastShotMs = 0L
 
+    fun captureScreenJpegBase64(): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var b64: String? = null
+        takeScreenshot(android.view.Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+            override fun onSuccess(sr: ScreenshotResult) {
+                runCatching {
+                    val raw = android.graphics.Bitmap.wrapHardwareBuffer(sr.hardwareBuffer, sr.colorSpace)?.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                    sr.hardwareBuffer.close()
+                    if (raw != null) {
+                        val sc = minOf(1f, 1280f / maxOf(raw.width, raw.height).coerceAtLeast(1))
+                        val bmp = if (sc < 1f) android.graphics.Bitmap.createScaledBitmap(raw, (raw.width * sc).toInt().coerceAtLeast(1), (raw.height * sc).toInt().coerceAtLeast(1), true) else raw
+                        val baos = java.io.ByteArrayOutputStream()
+                        bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, baos)
+                        if (bmp !== raw) bmp.recycle(); raw.recycle()
+                        b64 = android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
+                    }
+                }
+                latch.countDown()
+            }
+            override fun onFailure(errorCode: Int) { latch.countDown() }
+        })
+        latch.await(6, java.util.concurrent.TimeUnit.SECONDS)
+        return b64
+    }
+
     fun captureScreenOcr(): String {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return ""
         val waitMs = 1150L - (System.currentTimeMillis() - lastShotMs)

@@ -682,6 +682,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun handleFloatingScreenQuery(query: String, onAnswer: (String) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             val svc = PocketAccessibilityService.instance ?: run { onAnswer("Accessibility off"); return@launch }
+            val cfgF = _cloudConfig.value
+            if (cfgF.provider == CloudProvider.GEMINI && cfgF.apiKey.isNotBlank() && !_offlineOnly.value && isOnline()) {
+                svc.captureScreenJpegBase64()?.let { b64 -> onAnswer(CloudHelper.askGeminiMedia(cfgF.apiKey, cfgF.model, "Answer '$query' accurately based on this document/screen image. If text is Hindi/Devanagari, read it accurately and reply in clear Hinglish or English.", "image/jpeg", b64)); return@launch }
+            }
             var txt = svc.captureScreenOcr().ifBlank { svc.readFullScreenText(2200) }
             val qNum = Regex("""(?i)\b(?:q|question|no\.?)\s*(\d+)\b""").find(query)?.groupValues?.get(1)
             if (qNum != null && !Regex("""(?i)\b$qNum\b""").containsMatchIn(txt)) {
@@ -1486,6 +1490,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }.onFailure { appendMessage("Tool", "Vision error: ${it.message}") }
                     return@launch
                 }
+            }
+            val cfgI = _cloudConfig.value
+            if (cfgI.provider == CloudProvider.GEMINI && cfgI.apiKey.isNotBlank() && !_offlineOnly.value && isOnline()) {
+                val imgF = OcrHelper.downscaleImageToTempFile(getApplication(), uri, 1280)
+                if (imgF != null) { val b64 = android.util.Base64.encodeToString(imgF.readBytes(), android.util.Base64.NO_WRAP); val ans = CloudHelper.askGeminiMedia(cfgI.apiKey, cfgI.model, userPrompt, "image/jpeg", b64); _messages.value = _messages.value + ChatMessage("Cloud (Gemini)", ans); messageDao.insert(MessageEntity(role = "Cloud (Gemini)", text = ans)); return@launch }
             }
             val ocrText = OcrHelper.extractTextFromUri(getApplication(), uri)
             if (ocrText.isBlank()) { appendMessage("Assistant", "No readable text found in image (load a Vision GGUF + mmproj for visual understanding)."); return@launch }
