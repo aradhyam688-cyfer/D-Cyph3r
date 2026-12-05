@@ -29,6 +29,8 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
     val (remKeys, totKeys) = remember(cloudCfg.apiKey, keyTick) { CloudHelper.keyStats(cloudCfg.apiKey) }
     val (remDaily, totDaily) = remember(cloudCfg.apiKey, cloudCfg.model, events.size, keyTick) { CloudHelper.remainingDailyQuota(cloudCfg.apiKey, cloudCfg.model) }
     val keyCap = remember(cloudCfg.model) { CloudHelper.dailyCap(cloudCfg.model) }
+    val (rpmUsed, rpmMax, cdSec) = remember(cloudCfg.apiKey, cloudCfg.model, events.size, keyTick) { CloudHelper.rpmStatus(cloudCfg.apiKey, cloudCfg.model) }
+    LaunchedEffect(remKeys, totKeys, rpmUsed, cdSec) { if (cdSec > 0 || rpmUsed > 0) { kotlinx.coroutines.delay(1000L); keyTick++ } }
     val keyItems = remember(cloudCfg.apiKey, keyTick) { CloudHelper.keyListWithStatus(cloudCfg.apiKey) }
     val total = events.size.coerceAtLeast(1)
     val okRate = if (events.isEmpty()) 100 else (events.count { it.success } * 100 / events.size)
@@ -82,21 +84,33 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
                 if (keyItems.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         keyItems.forEachIndexed { i, (k, ok) ->
-                            val remK = if (ok) (keyCap - CloudHelper.usedToday(k)).coerceAtLeast(0) else 0
+                            val remK = (keyCap - CloudHelper.usedToday(k)).coerceAtLeast(0)
+                            val kCd = if (ok) 0 else CloudHelper.keyCooldownSec(k)
                             Surface(color = Color(0x12FFFFFF), shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, Color(0x22FFFFFF)), modifier = Modifier.fillMaxWidth()) {
                                 Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text("Key ${i + 1}  ••••${k.takeLast(4)}", style = MaterialTheme.typography.bodySmall, color = Color.White)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text("$remK/$keyCap left", style = MaterialTheme.typography.labelSmall, color = Color(0xFF9CA3AF))
                                         Surface(color = (if (ok) Color(0xFF4ADE80) else Color(0xFFEF4444)).copy(alpha = 0.16f), shape = RoundedCornerShape(8.dp)) {
-                                            Text(if (ok) "Active" else "Cooldown", modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = if (ok) Color(0xFF4ADE80) else Color(0xFFFCA5A5))
+                                            Text(if (ok) "Active" else "Cool ${kCd}s", modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = if (ok) Color(0xFF4ADE80) else Color(0xFFFCA5A5))
                                         }
                                     }
                                 }
                             }
                         }
                     }
-                    if (remKeys < totKeys) {
+                if (totKeys > 0) {
+                    val rpmF = (rpmUsed.toFloat() / rpmMax).coerceIn(0f, 1f)
+                    val rpmCol = if (cdSec > 0) Color(0xFFEF4444) else if (rpmF > 0.7f) Color(0xFFFACC15) else Color(0xFF22D3EE)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(if (cdSec > 0) "RPM Cooldown (${cdSec}s left)" else "RPM Window (60s)", style = MaterialTheme.typography.labelSmall, color = Color(0xFF9CA3AF))
+                            Text("$rpmUsed / $rpmMax RPM", style = MaterialTheme.typography.labelSmall, color = rpmCol)
+                        }
+                        LinearProgressIndicator(progress = { if (cdSec > 0) (cdSec / 60f).coerceIn(0f, 1f) else rpmF }, modifier = Modifier.fillMaxWidth().height(6.dp), color = rpmCol, trackColor = Color(0x22FFFFFF))
+                    }
+                }
+                if (remKeys < totKeys) {
                         TextButton(onClick = { CloudHelper.resetExhaustedKeys(); keyTick++ }, contentPadding = PaddingValues(0.dp)) { Text("Reset Cooldown Keys", color = Color(0xFFA78BFA)) }
                     }
                 }

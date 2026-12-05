@@ -20,7 +20,21 @@ object CloudHelper {
     private fun ptDate(): String = java.time.LocalDate.now(java.time.ZoneId.of("America/Los_Angeles")).toString()
     fun dailyCap(model: String): Int = if (model.contains("lite", true) || model.isBlank()) 500 else 20
     fun usedToday(key: String): Int = qPrefs?.getInt("${ptDate()}_${key.takeLast(8)}", 0) ?: 0
-    private fun markUsed(key: String) { val p = qPrefs ?: return; val k = "${ptDate()}_${key.takeLast(8)}"; p.edit().putInt(k, p.getInt(k, 0) + 1).apply() }
+    private val rpmHits = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CopyOnWriteArrayList<Long>>()
+    private fun recordRpm(k: String) {
+        val now = System.currentTimeMillis()
+        val list = rpmHits.getOrPut(k) { java.util.concurrent.CopyOnWriteArrayList() }
+        list.removeIf { now - it > 60_000L }; list.add(now)
+    }
+    fun rpmLimitFor(model: String): Int = if (model.contains("lite", true) || model.isBlank()) 15 else 5
+    fun keyCooldownSec(k: String): Int { val t = exhaustedKeys[k] ?: return 0; return ((60_000L - (System.currentTimeMillis() - t)) / 1000L).toInt().coerceAtLeast(0) }
+    fun rpmStatus(raw: String, model: String): Triple<Int, Int, Int> {
+        pruneKeys(); val now = System.currentTimeMillis(); val keys = parseKeys(raw)
+        val used = keys.sumOf { k -> val l = rpmHits[k]; l?.removeIf { now - it > 60_000L }; l?.size ?: 0 }
+        val maxCd = keys.maxOfOrNull { keyCooldownSec(it) } ?: 0
+        return Triple(used, (keys.size * rpmLimitFor(model)).coerceAtLeast(1), maxCd)
+    }
+    private fun markUsed(key: String) { val p = qPrefs ?: return; val k = "${ptDate()}_${key.takeLast(8)}"; p.edit().putInt(k, p.getInt(k, 0) + 1).apply(); recordRpm(key) }
     fun remainingDailyQuota(raw: String, model: String): Pair<Int, Int> {
         pruneKeys(); val cap = dailyCap(model); val all = parseKeys(raw)
         val rem = all.sumOf { k -> if (exhaustedKeys.containsKey(k)) 0 else (cap - usedToday(k)).coerceAtLeast(0) }

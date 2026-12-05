@@ -2018,8 +2018,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun askCloudForHelp(query: String, screenContext: String? = null) {
         val cfg = _cloudConfig.value; _isGenerating.value = true
-        var cMsgId: Long? = null
-        appendMessage("Cloud (${cfg.provider.label})", "") { cMsgId = it }
+        _messages.value = _messages.value + ChatMessage("Cloud (${cfg.provider.label})", "...")
         viewModelScope.launch(Dispatchers.IO) {
             val web = if (_liveWeb.value && isOnline() && screenContext.isNullOrBlank()) CloudHelper.fetchWebText(query) else ""
             val full = buildString {
@@ -2029,14 +2028,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (!screenContext.isNullOrBlank()) append("Screen context:\n$screenContext\n")
                 append("User request: $query")
             }
-            if (_offlineOnly.value) { _isGenerating.value = false; appendMessage("Tool", "Offline-first mode is ON — Cloud API disabled"); return@launch }
+            if (_offlineOnly.value) { _isGenerating.value = false; _messages.value = _messages.value.dropLastWhile { it.role.startsWith("Cloud") && it.text == "..." }; appendMessage("Tool", "Offline-first mode is ON — Cloud API disabled"); return@launch }
             val t0 = System.currentTimeMillis()
             val ans = CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, full)
             val dur = System.currentTimeMillis() - t0
             logUsage(cfg.provider.label, query, dur, !ans.startsWith("Cloud error"))
             if (_devMode.value) _devLogs.value = (listOf(DevLogEntry(full.take(400), ans.take(400), dur)) + _devLogs.value).take(12)
             val list = _messages.value.toMutableList()
-            if (list.isNotEmpty() && list.last().text.isBlank()) { list[list.lastIndex] = ChatMessage("Cloud (${cfg.provider.label})", ans); _messages.value = list; cMsgId?.let { id -> messageDao.updateText(id, ans) } }
+            if (list.isNotEmpty() && list.last().role.startsWith("Cloud") && (list.last().text.isBlank() || list.last().text == "...")) { list[list.lastIndex] = ChatMessage("Cloud (${cfg.provider.label})", ans); _messages.value = list; messageDao.insert(MessageEntity(role = "Cloud (${cfg.provider.label})", text = ans)) }
             else appendMessage("Cloud (${cfg.provider.label})", ans)
             _isGenerating.value = false
         }
