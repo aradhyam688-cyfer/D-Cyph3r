@@ -113,20 +113,20 @@ fun HorizonGlowBackground(primary: Color, glowIntensity: Float) {
         ),
         label = "drift"
     )
-    val intensity = (glowIntensity * 2.2f).coerceIn(0.18f, 0.78f)
+    val intensity = (glowIntensity * 2.6f).coerceIn(0.38f, 0.85f)
     val secondary = Color(0xFF8B5CF6)
     Canvas(modifier = Modifier.fillMaxSize().clipToBounds()) {
         val w = size.width; val h = size.height
-        scale(scaleX = 1.55f, scaleY = 0.85f, pivot = androidx.compose.ui.geometry.Offset(w * 0.5f, h)) {
-            val pCenter = androidx.compose.ui.geometry.Offset(w * (0.45f + 0.08f * kotlin.math.cos(angle)), h * 0.96f)
+        scale(scaleX = 1.45f, scaleY = 1.45f, pivot = androidx.compose.ui.geometry.Offset(w * 0.5f, h)) {
+            val pCenter = androidx.compose.ui.geometry.Offset(w * (0.45f + 0.08f * kotlin.math.cos(angle)), h * 0.78f)
             drawCircle(
                 brush = Brush.radialGradient(
                     0.0f to primary.copy(alpha = 0.55f * intensity),
                     0.45f to primary.copy(alpha = 0.22f * intensity),
                     1.0f to Color.Transparent,
-                    center = pCenter, radius = w * 0.95f
+                    center = pCenter, radius = h * 0.68f
                 ),
-                radius = w * 0.95f, center = pCenter
+                radius = h * 0.68f, center = pCenter
             )
             val coreCenter = androidx.compose.ui.geometry.Offset(w * (0.58f + 0.10f * kotlin.math.sin(angle)), h * 1.03f)
             drawCircle(

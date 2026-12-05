@@ -122,6 +122,8 @@ fun CommandPaletteSheet(vm: MainViewModel, accentColor: Color, onDismiss: () -> 
 @Composable
 fun VoiceWakeSheet(vm: MainViewModel, voice: VoiceController, voiceCfg: VoiceConfig, accentColor: Color, checkOrAskMic: () -> Boolean, onDismiss: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    var agentName by remember { mutableStateOf(voiceCfg.agentName) }
+    var wakeWord by remember { mutableStateOf(voiceCfg.wakeWord) }
     var selVoice by remember { mutableStateOf(voiceCfg.voiceName) }
     var pitch by remember { mutableStateOf(voiceCfg.pitch) }
     var rate by remember { mutableStateOf(voiceCfg.rate) }
@@ -140,6 +142,10 @@ fun VoiceWakeSheet(vm: MainViewModel, voice: VoiceController, voiceCfg: VoiceCon
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column { Text("Voice & Wake Word", style = MaterialTheme.typography.titleMedium, color = Color.White); Text("Background \"Ultron\" listener", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted) }
                 Switch(checked = wake, onCheckedChange = { wake = it })
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = agentName, onValueChange = { agentName = it }, label = { Text("Assistant Name") }, singleLine = true, modifier = Modifier.weight(1f))
+                OutlinedTextField(value = wakeWord, onValueChange = { wakeWord = it }, label = { Text("Wake Word") }, singleLine = true, modifier = Modifier.weight(1f))
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Pitch", color = Color.White); Text("${"%.2f".format(pitch)}x", style = ObsidianTheme.Mono, color = accentColor) }
             Slider(value = pitch, onValueChange = { pitch = it }, valueRange = 0.6f..1.4f, colors = SliderDefaults.colors(thumbColor = accentColor, activeTrackColor = accentColor))
@@ -172,7 +178,7 @@ fun VoiceWakeSheet(vm: MainViewModel, voice: VoiceController, voiceCfg: VoiceCon
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { voice.setNeuralVoice(useNeural, neuralId, rate); voice.applyVoiceSettings(selVoice, pitch, rate, langTag, metallic); voice.speak("There are no strings on me.") }, modifier = Modifier.weight(1f)) { Text("Test Voice") }
                 Button(onClick = {
-                    voice.setNeuralVoice(useNeural, neuralId, rate); vm.saveVoiceConfig(selVoice, pitch, rate, wake, langTag, metallic); voice.applyVoiceSettings(selVoice, pitch, rate, langTag, metallic)
+                    voice.setNeuralVoice(useNeural, neuralId, rate); vm.saveAgentIdentity(agentName, wakeWord); vm.saveVoiceConfig(selVoice, pitch, rate, wake, langTag, metallic); voice.applyVoiceSettings(selVoice, pitch, rate, langTag, metallic)
                     if (!wake || checkOrAskMic()) voice.setWakeMode(wake)
                     onDismiss()
                 }, modifier = Modifier.weight(1f)) { Text("Save") }
@@ -208,6 +214,7 @@ fun ThemeStudioSheet(vm: MainViewModel, themeCfg: ThemeConfig, onDismiss: () -> 
                     Box(modifier = Modifier.size(32.dp).clip(CircleShape).background(Color(hex)).border(if (selAccent == hex) 2.dp else 0.dp, Color.White, CircleShape).clickable { selAccent = hex })
                 }
             }
+            ColorWheelPicker(selectedColor = Color(selAccent), onColorChange = { c -> selAccent = c.toArgb().toLong() and 0xFFFFFFFFL })
             Text("Surface Style", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(0 to "Glass", 1 to "AMOLED", 2 to "Slate").forEach { (id, lbl) -> FilterChip(selected = selBg == id, onClick = { selBg = id }, label = { Text(lbl) }) }

@@ -412,6 +412,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         wakeWord = prefs.getString("wakeWord", "ultron") ?: "ultron"
     )
 
+    fun saveAgentIdentity(agent: String, wake: String) {
+        val a = agent.trim().ifBlank { "Ultron" }; val w = wake.trim().ifBlank { "ultron" }
+        prefs.edit().putString("agentName", a).putString("wakeWord", w).apply()
+        _voiceConfig.value = _voiceConfig.value.copy(agentName = a, wakeWord = w)
+    }
     fun saveVoiceConfig(voiceName: String, pitch: Float, rate: Float, wakeMode: Boolean, langTag: String, metallic: Boolean, agentName: String = _voiceConfig.value.agentName, wakeWord: String = _voiceConfig.value.wakeWord) {
         val an = agentName.trim().ifBlank { "Ultron" }; val ww = wakeWord.trim().lowercase().ifBlank { "ultron" }
         prefs.edit().putString("voiceName", voiceName).putFloat("voicePitch", pitch).putFloat("voiceRate", rate)
