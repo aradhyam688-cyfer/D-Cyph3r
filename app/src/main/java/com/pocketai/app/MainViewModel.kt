@@ -2190,7 +2190,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (Regex("[\\u0900-\\u097F]").containsMatchIn(kbBlock) && (_cloudConfig.value.apiKey.isBlank() || _offlineOnly.value)) { _isGenerating.value = false; _isNavigating.value = false; appendMessage("Assistant", "Insert an API key for Devanagari analysis"); return@launch }
         val safeKb = if (lowCtxKb) kbBlock.take(750) else kbBlock.take(1200)
         val factsBlock = if (extraNote != null && !extraNote.startsWith("Previous tool result:")) "" else (if (cachedFacts.isNotEmpty()) "\nKnown user facts:\n" + cachedFacts.takeLast(4).joinToString("\n") { "- $it" } else "")
-        val baseSys = _modelConfig.value.systemPrompt.ifBlank { "You are ${_voiceConfig.value.agentName}, a helpful AI assistant. Understand English, Hindi, Punjabi, and Hinglish." }
+        val baseSys = _modelConfig.value.systemPrompt.ifBlank { "" }
         val isStem = StemHelper.isStemQuery(activeGoal)
         val isPureText = isStem || (extraNote != null && !extraNote.startsWith("Previous tool result:")) || _activeProfile.value in listOf("Study Tutor", "Coder") || _fastAuto.value
         val skipHistoryInExtra = extraNote != null && !extraNote.startsWith("Previous tool result:")
