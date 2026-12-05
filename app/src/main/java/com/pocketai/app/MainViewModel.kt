@@ -434,9 +434,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return CloudConfig(prov, prefs.getString("apiKey", "") ?: "", prefs.getString("model", prov.defaultModel) ?: prov.defaultModel, prefs.getBoolean("autoHelp", true))
     }
 
+    fun getProviderKey(p: CloudProvider): String = prefs.getString("key_${p.name}", if (p == _cloudConfig.value.provider) _cloudConfig.value.apiKey else "") ?: ""
+    fun getProviderModel(p: CloudProvider): String = prefs.getString("model_${p.name}", p.defaultModel) ?: p.defaultModel
+    private val _councilConfig = MutableStateFlow(CouncilConfig(
+        members = (prefs.getString("councilMembers", "") ?: "").split(",").filter { it.isNotBlank() }.toSet().ifEmpty { setOf("local", "gemini:gemini-3.5-flash-lite", "gemini:gemini-3.6-flash") },
+        chairman = prefs.getString("councilChair", "gemini:gemini-4-hydrogen") ?: "gemini:gemini-4-hydrogen",
+        peerReview = prefs.getBoolean("councilPeer", false)
+    ))
+    val councilConfig = _councilConfig.asStateFlow()
+    fun saveCouncilConfig(cfg: CouncilConfig) {
+        prefs.edit().putString("councilMembers", cfg.members.joinToString(",")).putString("councilChair", cfg.chairman).putBoolean("councilPeer", cfg.peerReview).apply()
+        _councilConfig.value = cfg
+    }
+    private suspend fun askLocalSync(prompt: String): String {
+        if (!isLoaded || isModelLoading) return ""
+        return llmMutex.withLock {
+            val buf = StringBuilder()
+            val doneSig = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val j = viewModelScope.launch { _llmFlow.collect { ev -> when (ev) { is LlamaHelper.LLMEvent.Ongoing -> buf.append(ev.word); is LlamaHelper.LLMEvent.Done, is LlamaHelper.LLMEvent.Error -> doneSig.complete(Unit); else -> {} } } }
+            runCatching { llamaHelper.stopPrediction(); delay(150L); llamaHelper.predict("<|im_start|>user\n$prompt<|im_end|>\n<|im_start|>assistant\n"); kotlinx.coroutines.withTimeoutOrNull(35000L) { doneSig.await() } }
+            j.cancel()
+            buf.toString().trim()
+        }
+    }
+    fun runCouncil(topic: String) {
+        if (topic.isBlank()) return
+        _isGenerating.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            appendMessage("Tool", "Convening LLM Council (${_councilConfig.value.members.size} members)...")
+            val sys = _modelConfig.value.systemPrompt.ifBlank { "You are ${_voiceConfig.value.agentName}, an intelligent AI." }
+            val (perspectives, verdict) = CouncilHelper.run(topic, _councilConfig.value, sys, isLoaded, { getProviderKey(it) }, { getProviderModel(it) }, { askLocalSync(it) })
+            if (perspectives.isNotEmpty()) appendMessage("Tool", "Council Perspectives:\n" + perspectives.joinToString("\n\n") { (n, a) -> "• $n: ${a.take(360)}" })
+            _isGenerating.value = false; logUsage("Council", topic, 0L, true); appendMessage("Assistant", verdict)
+        }
+    }
     fun saveCloudConfig(provider: CloudProvider, apiKey: String, model: String, autoHelp: Boolean) {
         val cleanModel = model.ifBlank { provider.defaultModel }
-        prefs.edit().putString("provider", provider.name).putString("apiKey", apiKey.trim()).putString("model", cleanModel).putBoolean("autoHelp", autoHelp).apply()
+        prefs.edit().putString("provider", provider.name).putString("apiKey", apiKey.trim()).putString("model", cleanModel).putString("key_${provider.name}", apiKey.trim()).putString("model_${provider.name}", cleanModel).putBoolean("autoHelp", autoHelp).apply()
         _cloudConfig.value = CloudConfig(provider, apiKey.trim(), cleanModel, autoHelp)
     }
 
@@ -1236,7 +1270,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 |• Device: ${_ramTemp.value}
                 |
                 |[Commands]
-                |• /help, /remember <fact>, /cloud <question>, /research <topic>
+                |• /help, /remember <fact>, /cloud <question>, /council <question>, /research <topic>
                 |• Email: "write an email to x@y.com about <topic>", "think and email...", "summarise my latest email", "summarise this email"
                 |• Notifications: "summarise notifications"
                 |• "call mamma" (asks WhatsApp or Phone)
@@ -1265,6 +1299,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (fact.isNotBlank()) { saveFact(fact); appendMessage("You", trimmed); appendMessage("Assistant", "Got it, I'll remember: $fact"); return }
         }
         if (Regex("""(?i)^/re?a?search\s+""").containsMatchIn(trimmed)) { val rq = trimmed.replaceFirst(Regex("""(?i)^/re?a?search\s+"""), "").trim(); appendMessage("You", trimmed); runResearch(rq); return }
+        if (trimmed.startsWith("/council ", ignoreCase = true)) { val cq = trimmed.removePrefix("/council ").trim(); appendMessage("You", trimmed); runCouncil(cq); return }
         if (trimmed.startsWith("/cloud ", ignoreCase = true) || trimmed.startsWith("ask online ", ignoreCase = true)) {
             val q = trimmed.replaceFirst(Regex("""(?i)^(?:/cloud|ask online)\s+"""), "").trim()
             appendMessage("You", trimmed); askCloudForHelp(q); return

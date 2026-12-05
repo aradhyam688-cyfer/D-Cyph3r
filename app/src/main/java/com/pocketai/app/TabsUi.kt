@@ -280,6 +280,32 @@ fun ToolsManagerTab(
                 }
             }
         }
+        val cCfg by vm.councilConfig.collectAsState()
+        Surface(color = Color(0x18FFFFFF), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("LLM Council (/council <question>)", style = MaterialTheme.typography.titleMedium, color = accentColor)
+                Text("Members:", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB5B5C2))
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CouncilHelper.allMembers.forEach { (id, lbl) ->
+                        val sel = id in cCfg.members
+                        FilterChip(selected = sel, onClick = {
+                            val next = if (sel && cCfg.members.size > 1) cCfg.members - id else cCfg.members + id
+                            vm.saveCouncilConfig(cCfg.copy(members = next))
+                        }, label = { Text(lbl) })
+                    }
+                }
+                Text("Chairman:", style = MaterialTheme.typography.labelSmall, color = Color(0xFFB5B5C2))
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CouncilHelper.allMembers.forEach { (id, lbl) ->
+                        FilterChip(selected = cCfg.chairman == id, onClick = { vm.saveCouncilConfig(cCfg.copy(chairman = id)) }, label = { Text(lbl) })
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = cCfg.peerReview, onCheckedChange = { vm.saveCouncilConfig(cCfg.copy(peerReview = it)) })
+                    Text("Stage 2 Peer Critique (uses extra quota)", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD0D0DA))
+                }
+            }
+        }
         if (devMode && devLogs.isNotEmpty()) {
             Surface(color = Color(0x1AFFFFFF), shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

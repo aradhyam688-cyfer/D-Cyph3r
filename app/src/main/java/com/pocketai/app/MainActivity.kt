@@ -544,7 +544,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         CloudProvider.entries.forEach { p ->
-                            FilterChip(selected = selProvider == p, onClick = { selProvider = p; modelText = p.defaultModel }, label = { Text(p.label) })
+                            FilterChip(selected = selProvider == p, onClick = { selProvider = p; keyText = vm.getProviderKey(p); modelText = vm.getProviderModel(p) }, label = { Text(p.label) })
                         }
                     }
                     OutlinedTextField(value = keyText, onValueChange = { keyText = it }, label = { Text("${selProvider.label} API Key(s)") }, maxLines = 3)
