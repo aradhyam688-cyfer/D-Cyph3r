@@ -119,7 +119,7 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
 }
 
 @Composable
-fun ToolsTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
+fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
     val ctx = LocalContext.current
     val activeProfile by vm.activeProfile.collectAsState()
     val toolToggles by vm.toolToggles.collectAsState()
@@ -138,7 +138,7 @@ fun ToolsTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Tools, Projects & Council", style = MaterialTheme.typography.titleLarge, color = Color.White)
         Text("Agent Profiles", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.Muted)
-        vm.profiles.chunked(2).forEach { row ->
+        vm.availableProfiles.chunked(2).forEach { row ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { p ->
                     val sel = activeProfile == p.name
@@ -153,7 +153,7 @@ fun ToolsTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
         toolToggles.entries.toList().chunked(3).forEach { row ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { (k, on) ->
-                    Surface(color = if (on) accentColor.copy(alpha = 0.16f) else ObsidianTheme.Card, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder), modifier = Modifier.weight(1f).clickable { vm.setToolToggle(k, !on) }) {
+                    Surface(color = if (on) accentColor.copy(alpha = 0.16f) else ObsidianTheme.Card, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder), modifier = Modifier.weight(1f).clickable { vm.toggleToolEnabled(k) }) {
                         Column(modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(if (on) "●" else "○", color = if (on) Color(0xFF4ADE80) else ObsidianTheme.Muted)
                             Text(k, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)

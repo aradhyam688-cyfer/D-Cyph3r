@@ -435,72 +435,92 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
     }
 
     if (showVoiceDialog) VoiceWakeSheet(vm, voice, voiceCfg, accentColor, { val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; if (!ok) micPermLauncher.launch(Manifest.permission.RECORD_AUDIO); ok }) { showVoiceDialog = false }
-    if (showThemeDialog) {
-        var selAccent by remember { mutableStateOf(themeCfg.accentHex) }
-        var selBg by remember { mutableStateOf(themeCfg.bgMode) }
-        var glow by remember { mutableStateOf(themeCfg.glowIntensity) }
-        var bAlpha by remember { mutableStateOf(themeCfg.borderAlpha) }
-        var corner by remember { mutableStateOf(themeCfg.cornerRadius) }
-        var glassA by remember { mutableStateOf(themeCfg.glassAlpha) }
-        var fontSp by remember { mutableStateOf(themeCfg.fontSizeSp) }
-        var navLbl by remember { mutableStateOf(themeCfg.navLabelMode) }
-        var hideTel by remember { mutableStateOf(themeCfg.hideTelemetry) }
+
+    LaunchedEffect(choices) {
+        if (choices.isNotEmpty() && voiceEnabled) {
+            val opts = choices.take(4).mapIndexed { idx, el -> "${idx + 1}. ${el.displayLabel.take(28)}" }.joinToString(", ")
+            voice.speak("Multiple contacts found: $opts. Say a number or name.")
+            kotlinx.coroutines.delay(2400L)
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice.startListening()
+        }
+    }
+    if (showOverlayPrompt) {
         AlertDialog(
-            onDismissRequest = { showThemeDialog = false },
-            title = { Text("UI & Theme Studio") },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Presets")
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(
-                            Triple("Ultron", 0xFFFF3B5CL, 1), Triple("Cyber", 0xFFA6FF3BL, 0),
-                            Triple("Arc", 0xFF00E5FFL, 2), Triple("Phantom", 0xFFA855F7L, 0), Triple("Stealth", 0xFFE2E8F0L, 1), Triple("Crimson", 0xFFFF3B5CL, 3), Triple("Aurora", 0xFF00E5FFL, 4), Triple("Ocean", 0xFF38BDF8L, 5), Triple("Ember", 0xFFFF8C00L, 6)
-                        ).forEach { (nm, hx, bm) ->
-                            FilterChip(selected = selAccent == hx && selBg == bm, onClick = { selAccent = hx; selBg = bm }, label = { Text(nm) })
-                        }
-                    }
-                    Text("Accent Color")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(0xFFA6FF3BL, 0xFF00E5FFL, 0xFFFF3B5CL, 0xFFA855F7L, 0xFFFFB300L).forEach { hex ->
-                            Box(modifier = Modifier.size(30.dp).clip(CircleShape).background(Color(hex))
-                                .border(if (selAccent == hex) 2.dp else 0.dp, Color.White, CircleShape)
-                                .clickable { selAccent = hex })
-                        }
-                    }
-                    ColorWheelPicker(selectedColor = Color(selAccent), onColorChange = { c -> selAccent = c.toArgb().toLong() and 0xFFFFFFFFL })
-                    Text("Background")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0 to "Glass", 1 to "AMOLED", 2 to "Slate", 3 to "Crimson", 4 to "Aurora", 5 to "Ocean", 6 to "Ember").forEach { (id, lbl) ->
-                            FilterChip(selected = selBg == id, onClick = { selBg = id }, label = { Text(lbl) })
-                        }
-                    }
-                    }
-                    Text("Glow Intensity")
-                    Slider(value = glow, onValueChange = { glow = it }, valueRange = 0f..0.45f)
-                    Text("Border Brightness")
-                    Slider(value = bAlpha, onValueChange = { bAlpha = it }, valueRange = 0.05f..0.35f)
-                    Text("Corner Radius: ${corner}dp")
-                    Slider(value = corner.toFloat(), onValueChange = { corner = it.toInt() }, valueRange = 8f..24f)
-                    Text("Glass Opacity: ${"%.2f".format(glassA)}")
-                    Slider(value = glassA, onValueChange = { glassA = it }, valueRange = 0.04f..0.28f)
-                    Text("Chat Text Size")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(13 to "Compact", 15 to "Normal", 17 to "Large").forEach { (sz, lbl) -> FilterChip(selected = fontSp == sz, onClick = { fontSp = sz }, label = { Text(lbl) }) }
-                    }
-                    Text("Nav Bar Labels")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0 to "Active", 1 to "Always", 2 to "Icons").forEach { (m, lbl) -> FilterChip(selected = navLbl == m, onClick = { navLbl = m }, label = { Text(lbl) }) }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(checked = hideTel, onCheckedChange = { hideTel = it }); Text("Hide RAM/Temp Header") }
-                }
-            },
+            onDismissRequest = { uiPrefs.edit().putBoolean("seenOverlay", true).apply(); showOverlayPrompt = false },
+            title = { Text("Enable Floating & Pop-up Window") },
+            text = { Text("To show the Floating Assistant and automatically return to D-Cyph3r after opening WhatsApp/PDFs, enable 'Display over other apps' and (on HyperOS) 'Display pop-up windows while running in the background'.") },
             confirmButton = {
-                Button(onClick = { vm.saveThemeConfig(ThemeConfig(selAccent, selBg, glow, bAlpha, corner, glassA, fontSp, navLbl, hideTel)); showThemeDialog = false }) { Text("Apply") }
+                Button(onClick = {
+                    uiPrefs.edit().putBoolean("seenOverlay", true).apply(); showOverlayPrompt = false
+                    runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${context.packageName}"))) }
+                }) { Text("Overlay Settings") }
             },
-            dismissButton = { TextButton(onClick = { showThemeDialog = false }) { Text("Cancel") } }
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = {
+                        uiPrefs.edit().putBoolean("seenOverlay", true).apply(); showOverlayPrompt = false
+                        runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))) }
+                    }) { Text("App Perms") }
+                    TextButton(onClick = { uiPrefs.edit().putBoolean("seenOverlay", true).apply(); showOverlayPrompt = false }) { Text("Later") }
+                }
+            }
         )
     }
+    if (showCloudDialog) CloudApiSheet(vm, cloudCfg, accentColor) { showCloudDialog = false }
+
+    LaunchedEffect(choices) {
+        if (choices.isNotEmpty() && voiceEnabled) {
+            val opts = choices.mapIndexed { idx, el -> "${idx + 1}, ${el.displayLabel.take(28)}" }.joinToString(". ")
+            voice.speak("Multiple matches found. $opts. Say the number or name.") {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice.startListening()
+            }
+        }
+    }
+    if (choices.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { vm.dismissChoices() },
+            title = { Text("Multiple Matches Found") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    choices.forEach { el ->
+                        OutlinedButton(onClick = { vm.selectChoice(el) }, modifier = Modifier.fillMaxWidth()) { Text(el.displayLabel.take(45)) }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { vm.dismissChoices() }) { Text("Cancel") } }
+        )
+    }
+
+    pending?.let { action ->
+        AlertDialog(
+            onDismissRequest = { vm.confirmPendingAction(false) },
+            title = { Text("Confirm Action") },
+            text = { Text(action.description) },
+            confirmButton = { Button(onClick = { vm.confirmPendingAction(true) }) { Text("Allow") } },
+            dismissButton = { TextButton(onClick = { vm.confirmPendingAction(false) }) { Text("Deny") } }
+        )
+    }
+
+    val accentColor = Color(themeCfg.accentHex)
+    val bgColor = when (themeCfg.bgMode) { 1 -> Color(0xFF000000); 2 -> Color(0xFF0B1020); else -> Color(0xFF060608) }
+    val dynBorder = Color.White.copy(alpha = themeCfg.borderAlpha)
+    val dynGlass = Color.White.copy(alpha = themeCfg.glassAlpha)
+    val dynCorner = themeCfg.cornerRadius.dp
+
+    pendingCall?.let { person ->
+        AlertDialog(
+            onDismissRequest = { vm.dismissCallPrompt() },
+            title = { Text("Call $person") },
+            text = { Text("Choose how you want to place the call:") },
+            confirmButton = { Button(onClick = { vm.confirmCallMethod(true) }) { Text("WhatsApp") } },
+            dismissButton = { OutlinedButton(onClick = { vm.confirmCallMethod(false) }) { Text("Phone") } }
+        )
+    }
+
+    if (showPalette) CommandPaletteDialog(vm, onDismiss = { showPalette = false }, onRun = { vm.sendMessage(it) })
+    if (showVisionDialog) VisionDialog(vm, onPickVisionModel = { vlmPicker.launch(arrayOf("*/*")) }, onPickMmproj = { mmprojPicker.launch(arrayOf("*/*")) }, onDismiss = { showVisionDialog = false })
+    if (showThemeDialog) ThemeStudioSheet(vm, themeCfg) { showThemeDialog = false }
 
     val bgBrush = when (themeCfg.bgMode) {
         3 -> Brush.verticalGradient(listOf(Color(0xFF280710), Color(0xFF0A0408), Color(0xFF000000)))
