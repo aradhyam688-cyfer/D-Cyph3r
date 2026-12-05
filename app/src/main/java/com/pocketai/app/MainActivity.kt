@@ -473,7 +473,70 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                 TextButton(onClick = { showToolbar = !showToolbar }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(if (showToolbar) "▲" else "▼", color = accentColor) }
             }
             AnimatedVisibility(visible = showToolbar, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                if (dbgWait) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Button(onClick = { vm.debugStepContinue(true) }) { Text("Step") }; OutlinedButton(onClick = { vm.debugStepContinue(false) }) { Text("Skip") } } }
+                Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    GlassyPillButton(status.startsWith("Ready"), accentColor, { showModelsDialog = true }) { Icon(Icons.Rounded.Memory, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text("Local", color = Color.White, style = MaterialTheme.typography.labelMedium) }
+                    GlassyPillButton(cloudCfg.apiKey.isNotBlank(), accentColor, { showCloudDialog = true }) { Icon(Icons.Rounded.Cloud, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text("Cloud", color = Color.White, style = MaterialTheme.typography.labelMedium) }
+                    GlassyPillButton(voiceCfg.wakeMode, accentColor, { showVoiceDialog = true }) { Icon(Icons.Rounded.RecordVoiceOver, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text("Voice", color = Color.White, style = MaterialTheme.typography.labelMedium) }
+                    GlassyPillButton(fastAuto, accentColor, { vm.toggleFastAuto() }) { Icon(Icons.Rounded.Bolt, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text("Fast", color = Color.White, style = MaterialTheme.typography.labelMedium) }
+                    GlassyPillButton(liveWeb, accentColor, { vm.toggleLiveWeb() }) { Icon(Icons.Rounded.Public, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text("Web", color = Color.White, style = MaterialTheme.typography.labelMedium) }
+                    GlassyPillButton(floatMode, accentColor, { vm.toggleFloatingMode() }) { Icon(Icons.Rounded.PictureInPictureAlt, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text("Float", color = Color.White, style = MaterialTheme.typography.labelMedium) }
+                    GlassyPillButton(voiceEnabled, accentColor, { voiceEnabled = !voiceEnabled; if (!voiceEnabled) voice.stopSpeaking() }) { Icon(if (voiceEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text(if (voiceEnabled) "TTS" else "Mute", color = Color.White, style = MaterialTheme.typography.labelMedium) }
+                    GlassyPillButton(false, accentColor, { showThemeDialog = true }) { Icon(Icons.Rounded.Palette, null, tint = accentColor, modifier = Modifier.size(16.dp)); Text("Theme", color = Color.White, style = MaterialTheme.typography.labelMedium) }
+                    GlassyPillButton(false, accentColor, { showPalette = true }) { Icon(Icons.Rounded.Search, null, tint = accentColor, modifier = Modifier.size(16.dp)) }
+                    GlassyPillButton(false, accentColor, { imagePicker.launch("image/*") }) { Icon(Icons.Rounded.Image, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
+                    GlassyPillButton(false, accentColor, { vm.clearChat() }) { Icon(Icons.Rounded.DeleteOutline, null, tint = Color(0xFFFF6B6B), modifier = Modifier.size(16.dp)) }
+                    if (isGenerating || isNavigating) GlassyPillButton(true, Color(0xFFEF4444), { voice.stopSpeaking(); vm.stopNavigation() }) { Icon(Icons.Rounded.Stop, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text("Stop", color = Color.White, style = MaterialTheme.typography.labelMedium) }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(messages) { msg ->
+                    when (msg.role) {
+                        "You" -> Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = {
+                                (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("D-Cyph3r", msg.text))
+                                android.widget.Toast.makeText(context, "Copied!", android.widget.Toast.LENGTH_SHORT).show()
+                            }, modifier = Modifier.size(26.dp)) { Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = Color(0xFF7A7A88), modifier = Modifier.size(14.dp)) }
+                            IconButton(enabled = !isGenerating && !isNavigating, onClick = { vm.sendMessage(msg.text) }, modifier = Modifier.size(26.dp)) { Icon(Icons.Rounded.Refresh, contentDescription = "Regenerate", tint = accentColor.copy(alpha = 0.85f), modifier = Modifier.size(15.dp)) }
+                            Spacer(Modifier.width(4.dp))
+                            Surface(color = accentColor.copy(alpha = (themeCfg.glassAlpha + 0.06f).coerceAtMost(0.35f)), shape = RoundedCornerShape(dynCorner, dynCorner, 4.dp, dynCorner), border = BorderStroke(1.dp, Brush.linearGradient(listOf(accentColor.copy(alpha = 0.45f), Color(0x18FFFFFF)))), modifier = Modifier.widthIn(max = 260.dp)) {
+                                Text(msg.text, modifier = Modifier.padding(12.dp), color = Color(0xFFF4FFE8), fontSize = androidx.compose.ui.unit.TextUnit(themeCfg.fontSizeSp.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp))
+                            }
+                        }
+                        "Tool" -> Surface(color = Color(0x12FFFFFF), shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Color(0x1EFFFFFF)), modifier = Modifier.fillMaxWidth()) {
+                            Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(14.dp), tint = accentColor)
+                                Text(msg.text, style = MaterialTheme.typography.bodySmall, color = Color(0xFFB5B5C2))
+                            }
+                        }
+                        else -> Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                            Surface(color = dynGlass, shape = RoundedCornerShape(dynCorner, dynCorner, dynCorner, 4.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.widthIn(max = 320.dp)) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text(if (msg.role == "Assistant") voiceCfg.agentName else msg.role, style = MaterialTheme.typography.labelSmall, color = accentColor)
+                                        if (msg.text.isNotBlank()) {
+                                            IconButton(onClick = {
+                                                (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                                                    .setPrimaryClip(android.content.ClipData.newPlainText("D-Cyph3r", msg.text))
+                                                android.widget.Toast.makeText(context, "Copied!", android.widget.Toast.LENGTH_SHORT).show()
+                                            }, modifier = Modifier.size(24.dp)) {
+                                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = Color(0xFF9C9CA8), modifier = Modifier.size(15.dp))
+                                            }
+                                        }
+                                    }
+                                    Spacer(Modifier.height(2.dp))
+                                    SelectionContainer {
+                                        val rich = remember(msg.text) { formatRichText(msg.text) }
+                                        Text(if (msg.text.isBlank() && isGenerating) AnnotatedString("Processing...") else rich, color = if (msg.text.isBlank()) accentColor.copy(alpha = 0.85f) else Color(0xFFF0F0F5), fontSize = androidx.compose.ui.unit.TextUnit(themeCfg.fontSizeSp.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (dbgWait) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Button(onClick = { vm.debugStepContinue(true) }) { Text("Step") }; OutlinedButton(onClick = { vm.debugStepContinue(false) }) { Text("Skip") } } }
             GlassyComposerBar(
                 text = input,
                 onTextChange = { input = it },
