@@ -272,6 +272,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             cachedFacts = memoryDao.getAll().map { it.fact }
             _memoryCount.value = cachedFacts.size
             CloudHelper.init(getApplication()); syncProjList(readProjArr()); refreshAnalyticsAndKb()
+            WakeWordService.onWakeCommand = { cmd -> sendMessage(cmd) }
             PocketAccessibilityService.onFloatingQuery = { q, cb -> handleFloatingScreenQuery(q, cb) }
             if (_autoLoadLast.value) {
                 delay(1500L)
@@ -316,6 +317,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         currentAssistantMsgId?.let { id -> viewModelScope.launch(Dispatchers.IO) { messageDao.updateText(id, reply) } }
                         val dur = (System.currentTimeMillis() - genStartMs).coerceAtLeast(1L); logUsage("Local", activeGoal, dur, reply.isNotBlank()); if (_devMode.value) _devLogs.value = (listOf(DevLogEntry(lastSentPrompt.take(400), reply.take(400), dur)) + _devLogs.value).take(12)
+                        if (_voiceConfig.value.wakeMode && reply.isNotBlank()) WakeWordService.postReply(getApplication(), _voiceConfig.value.agentName, reply)
                         handleTurnCompletion()
                     }
                     is LlamaHelper.LLMEvent.Error -> {
@@ -465,7 +467,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val sys = _modelConfig.value.systemPrompt.ifBlank { "You are ${_voiceConfig.value.agentName}, an intelligent AI." }
             val (perspectives, verdict) = CouncilHelper.run(topic, _councilConfig.value, sys, isLoaded, { getProviderKey(it) }, { getProviderModel(it) }, { askLocalSync(it) })
             if (perspectives.isNotEmpty()) appendMessage("Tool", "Council Perspectives:\n" + perspectives.joinToString("\n\n") { (n, a) -> "• $n: ${a.take(360)}" })
-            _isGenerating.value = false; logUsage("Council", topic, 0L, true); appendMessage("Assistant", verdict)
+            _isGenerating.value = false; logUsage("Council", topic, 0L, true); if (_voiceConfig.value.wakeMode) WakeWordService.postReply(getApplication(), _voiceConfig.value.agentName, verdict)
+            appendMessage("Assistant", verdict)
         }
     }
     fun saveCloudConfig(provider: CloudProvider, apiKey: String, model: String, autoHelp: Boolean) {
@@ -2053,7 +2056,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) { runCatching { llamaHelper.stopPrediction() } }
     }
 
-    private fun handleTurnCompletion() {
+    private fun if (_voiceConfig.value.wakeMode && reply.isNotBlank()) WakeWordService.postReply(getApplication(), _voiceConfig.value.agentName, reply)
+                        handleTurnCompletion() {
         val msgPerson = pendingMsgPerson
         if (msgPerson != null) {
             val msgText = _messages.value.lastOrNull()?.text.orEmpty().replace(Regex("""\[TOOL:[^\]]+\]"""), "").trim()

@@ -110,6 +110,7 @@ class VoiceController(
     }
 
     fun startListening() {
+        WakeWordService.isPaused = true
         if (!SpeechRecognizer.isRecognitionAvailable(context)) { onError("Speech recognition unavailable"); return }
         stopSpeaking()
         mainHandler.post {
@@ -123,12 +124,12 @@ class VoiceController(
                         override fun onBufferReceived(buffer: ByteArray?) {}
                         override fun onEndOfSpeech() { onListeningChanged(false) }
                         override fun onError(error: Int) {
-                            onListeningChanged(false)
+                            WakeWordService.isPaused = false; onListeningChanged(false)
                             if (wakeMode) mainHandler.postDelayed({ if (wakeMode) startListening() }, 900L)
                             else onError("Voice input error ($error)")
                         }
                         override fun onResults(results: Bundle?) {
-                            onListeningChanged(false)
+                            WakeWordService.isPaused = false; onListeningChanged(false)
                             val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
                             if (!text.isNullOrBlank()) {
                                 if (wakeMode) {
