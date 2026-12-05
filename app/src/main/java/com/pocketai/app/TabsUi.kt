@@ -1,5 +1,7 @@
 package com.pocketai.app
 
+import android.app.ActivityManager
+import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
@@ -12,6 +14,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -20,6 +24,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
+    val ctx = LocalContext.current
     val events by vm.usageEvents.collectAsState()
     val ramTemp by vm.ramTemp.collectAsState()
     val cloudCfg by vm.cloudConfig.collectAsState()
@@ -32,6 +37,13 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
     val (rpmUsed, rpmMax, cdSec) = remember(cloudCfg.apiKey, cloudCfg.model, events.size, keyTick) { CloudHelper.rpmStatus(cloudCfg.apiKey, cloudCfg.model) }
     LaunchedEffect(remKeys, totKeys, rpmUsed, cdSec) { if (cdSec > 0 || rpmUsed > 0) { kotlinx.coroutines.delay(1000L); keyTick++ } }
 
+    val (freeGb, usedPct) = remember(events.size, keyTick) {
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val mi = ActivityManager.MemoryInfo(); am.getMemoryInfo(mi)
+        val tot = mi.totalMem.coerceAtLeast(1L).toFloat()
+        (mi.availMem / (1024f * 1024f * 1024f)) to (((tot - mi.availMem) * 100f) / tot).toInt().coerceIn(0, 100)
+    }
+
     val total = events.size.coerceAtLeast(1)
     val okRate = if (events.isEmpty()) 100 else (events.count { it.success } * 100 / events.size)
     val localN = events.count { it.source == "Local" }
@@ -39,12 +51,13 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
     val cloudN = events.count { it.source in listOf("Gemini", "ChatGPT", "Claude") }
     val validDurs = events.map { it.durationMs }.filter { it in 1..600_000L }
     val avgMs = if (validDurs.isEmpty()) 0L else validDurs.average().toLong()
+    val latSeries = remember(events.size) { events.take(10).reversed().map { it.durationMs.coerceAtLeast(10L).toFloat() } }
 
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Stats & Telemetry", style = MaterialTheme.typography.titleLarge, color = Color.White)
-        ObsidianCard {
+        Text("Stats & Telemetry", style = MaterialTheme.typography.titleLarge, color = ObsidianTheme.TextPrimary)
+        ObsidianCard(glowColor = accentColor.copy(alpha = 0.6f)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("API Key Health • ${cloudCfg.provider.label}", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                Text("API Key Health • ${cloudCfg.provider.label}", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.TextPrimary)
                 Surface(color = ObsidianTheme.Pill, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder)) {
                     Text("Resets 00:00 PT", modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = Color(0xFFC4B5FD))
                 }
@@ -53,20 +66,21 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
                 CircularKeyGauge(remKeys, totKeys, accentColor)
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val pctLeft = if (totDaily == 0) 0 else (remDaily * 100 / totDaily)
-                    Text("Quota: $pctLeft% ($remDaily/$totDaily)", style = ObsidianTheme.Mono, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Quota: $pctLeft% ($remDaily/$totDaily)", style = ObsidianTheme.Mono, color = ObsidianTheme.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    LinearProgressIndicator(progress = { if (totDaily == 0) 0f else (remDaily.toFloat() / totDaily).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)), color = accentColor, trackColor = Color(0x22FFFFFF))
                     Text("Model: ${cloudCfg.model.removePrefix("gemini-")}", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (totKeys > 0) {
                         val rpmF = (rpmUsed.toFloat() / rpmMax).coerceIn(0f, 1f)
-                        val rpmCol = if (cdSec > 0) Color(0xFFEF4444) else if (rpmF > 0.7f) Color(0xFFFACC15) else Color(0xFF22D3EE)
+                        val rpmCol = if (cdSec > 0) Color(0xFFEF4444) else if (rpmF > 0.7f) Color(0xFFFACC15) else ObsidianTheme.Cyan
                         Text(if (cdSec > 0) "Cooldown: ${cdSec}s • $rpmUsed/$rpmMax RPM" else "$rpmUsed/$rpmMax RPM (60s)", style = ObsidianTheme.Mono, color = rpmCol)
-                        LinearProgressIndicator(progress = { if (cdSec > 0) (cdSec / 60f).coerceIn(0f, 1f) else rpmF }, modifier = Modifier.fillMaxWidth().height(6.dp), color = rpmCol, trackColor = Color(0x22FFFFFF))
+                        LinearProgressIndicator(progress = { if (cdSec > 0) (cdSec / 60f).coerceIn(0f, 1f) else rpmF }, modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)), color = rpmCol, trackColor = Color(0x22FFFFFF))
                     }
                 }
             }
             if (keyItems.isNotEmpty()) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { showKeys = !showKeys }, contentPadding = PaddingValues(0.dp)) { Text(if (showKeys) "Hide Keys (${keyItems.size})" else "Show Keys (${keyItems.size})", color = accentColor) }
-                    if (remKeys < totKeys) TextButton(onClick = { CloudHelper.resetExhaustedKeys(); keyTick++ }, contentPadding = PaddingValues(0.dp)) { Text("Reset Cooldown", color = Color(0xFFA78BFA)) }
+                    if (remKeys < totKeys) TextButton(onClick = { CloudHelper.resetExhaustedKeys(); keyTick++ }, contentPadding = PaddingValues(0.dp)) { Text("Reset Cooldown", color = ObsidianTheme.Purple) }
                 }
                 AnimatedVisibility(visible = showKeys) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -75,7 +89,7 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
                             val kCd = if (ok) 0 else CloudHelper.keyCooldownSec(k)
                             Surface(color = ObsidianTheme.Pill, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder), modifier = Modifier.fillMaxWidth()) {
                                 Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Key ${i + 1} ••••${k.takeLast(4)}", style = ObsidianTheme.Mono, color = Color.White)
+                                    Text("Key ${i + 1} ••••${k.takeLast(4)}", style = ObsidianTheme.Mono, color = ObsidianTheme.TextPrimary)
                                     Text(if (ok) "$remK/$keyCap • Active" else "$remK/$keyCap • ${kCd}s", style = ObsidianTheme.Mono, color = if (ok) Color(0xFF4ADE80) else Color(0xFFFCA5A5))
                                 }
                             }
@@ -85,8 +99,24 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
             }
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ObsidianCard(modifier = Modifier.weight(1f), radius = 18.dp) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Latency", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+                    Text(formatLatencyMs(avgMs), style = ObsidianTheme.Mono, color = ObsidianTheme.Purple)
+                }
+                MiniSparkline(latSeries, ObsidianTheme.Purple)
+            }
+            ObsidianCard(modifier = Modifier.weight(1f), radius = 18.dp) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Memory", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+                    Text("$usedPct%", style = ObsidianTheme.Mono, color = ObsidianTheme.Cyan)
+                }
+                MiniSparkline(listOf(usedPct * 0.85f, usedPct * 0.92f, usedPct * 0.88f, usedPct * 0.96f, usedPct.toFloat()), ObsidianTheme.Cyan)
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("Runs" to "${events.size}", "Success" to "$okRate%", "Avg Speed" to formatLatencyMs(avgMs)).forEach { (lbl, v) ->
-                ObsidianCard(modifier = Modifier.weight(1f), radius = 14.dp) {
+                ObsidianCard(modifier = Modifier.weight(1f), radius = 16.dp) {
                     Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(v, style = ObsidianTheme.Mono.copy(fontWeight = FontWeight.Bold), color = accentColor, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         Text(lbl, style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted, maxLines = 1)
@@ -94,25 +124,35 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
                 }
             }
         }
-        ObsidianCard {
+        ObsidianCard(glowColor = ObsidianTheme.Purple) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Execution Mix", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.TextPrimary)
+                Text(ramTemp.ifBlank { "${"%.1f".format(freeGb)}GB free" }, style = ObsidianTheme.Mono, color = ObsidianTheme.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Row(modifier = Modifier.fillMaxWidth().height(10.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Box(modifier = Modifier.weight((localN.toFloat() / total).coerceAtLeast(0.03f)).fillMaxHeight().background(Brush.horizontalGradient(listOf(ObsidianTheme.Cyan, Color(0xFF3B82F6))), RoundedCornerShape(5.dp)))
+                Box(modifier = Modifier.weight((fastN.toFloat() / total).coerceAtLeast(0.03f)).fillMaxHeight().background(Brush.horizontalGradient(listOf(accentColor, ObsidianTheme.Purple)), RoundedCornerShape(5.dp)))
+                Box(modifier = Modifier.weight((cloudN.toFloat() / total).coerceAtLeast(0.03f)).fillMaxHeight().background(Brush.horizontalGradient(listOf(ObsidianTheme.Pink, ObsidianTheme.Orange)), RoundedCornerShape(5.dp)))
+            }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Execution Mix", style = MaterialTheme.typography.titleSmall, color = Color.White)
-                Text(ramTemp, style = ObsidianTheme.Mono, color = ObsidianTheme.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("● Local ${localN * 100 / total}%", style = ObsidianTheme.Mono, color = ObsidianTheme.Cyan, maxLines = 1, softWrap = false)
+                Text("● Fast ${fastN * 100 / total}%", style = ObsidianTheme.Mono, color = accentColor, maxLines = 1, softWrap = false)
+                Text("● Cloud ${cloudN * 100 / total}%", style = ObsidianTheme.Mono, color = ObsidianTheme.Pink, maxLines = 1, softWrap = false)
             }
-            Row(modifier = Modifier.fillMaxWidth().height(10.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                Box(modifier = Modifier.weight((localN.toFloat() / total).coerceAtLeast(0.02f)).fillMaxHeight().background(Color(0xFF22D3EE), RoundedCornerShape(4.dp)))
-                Box(modifier = Modifier.weight((fastN.toFloat() / total).coerceAtLeast(0.02f)).fillMaxHeight().background(accentColor, RoundedCornerShape(4.dp)))
-                Box(modifier = Modifier.weight((cloudN.toFloat() / total).coerceAtLeast(0.02f)).fillMaxHeight().background(Color(0xFFA78BFA), RoundedCornerShape(4.dp)))
-            }
-            Text("● Local ${localN * 100 / total}%   ● Fast ${fastN * 100 / total}%   ● Cloud ${cloudN * 100 / total}%", style = ObsidianTheme.Mono, color = Color(0xFFD1D5DB))
         }
         if (events.isNotEmpty()) {
             ObsidianCard {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Recent Activity", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                    Text("Recent Activity", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.TextPrimary)
                     TextButton(onClick = { vm.clearUsageStats() }, contentPadding = PaddingValues(0.dp)) { Text("Clear", color = Color(0xFFFF6B6B)) }
                 }
-                events.take(6).forEach { e -> Text("${if (e.success) "✓" else "✕"} [${e.source}] ${e.command.take(36)} (${formatLatencyMs(e.durationMs)})", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD1D5DB), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                events.take(6).forEachIndexed { idx, e ->
+                    if (idx > 0) HorizontalDivider(color = Color(0x14FFFFFF))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("${if (e.success) "✓" else "✕"} [${e.source}] ${e.command.take(30)}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Color(0xFFD1D5DB), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(formatLatencyMs(e.durationMs), style = ObsidianTheme.Mono, color = ObsidianTheme.Muted, maxLines = 1)
+                    }
+                }
             }
         }
     }
@@ -136,14 +176,14 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color, onP
     var projName by remember { mutableStateOf("") }
 
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Tools, Projects & Council", style = MaterialTheme.typography.titleLarge, color = Color.White)
+        Text("Tools, Projects & Council", style = MaterialTheme.typography.titleLarge, color = ObsidianTheme.TextPrimary)
         Text("Agent Profiles", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.Muted)
         vm.builtInProfiles.chunked(2).forEach { row ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { p ->
                     val sel = activeProfile == p.name
-                    ObsidianCard(modifier = Modifier.weight(1f).clickable { vm.selectProfile(p) }, radius = 14.dp, bg = if (sel) accentColor.copy(alpha = 0.16f) else ObsidianTheme.Card) {
-                        Text(p.name, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = if (sel) accentColor else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    ObsidianCard(modifier = Modifier.weight(1f).clickable { vm.selectProfile(p) }, radius = 16.dp, bg = if (sel) accentColor.copy(alpha = 0.16f) else ObsidianTheme.Card, glowColor = if (sel) accentColor else null) {
+                        Text(p.name, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = if (sel) accentColor else ObsidianTheme.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("ctx ${p.contextLength} • t=${p.temp}", style = ObsidianTheme.Mono, color = ObsidianTheme.Muted)
                     }
                 }
@@ -153,20 +193,21 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color, onP
         toolToggles.entries.toList().chunked(3).forEach { row ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { (k, on) ->
-                    Surface(color = if (on) accentColor.copy(alpha = 0.16f) else ObsidianTheme.Card, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder), modifier = Modifier.weight(1f).clickable { vm.toggleToolEnabled(k) }) {
+                    Surface(color = if (on) accentColor.copy(alpha = 0.16f) else ObsidianTheme.Card, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder), modifier = Modifier.weight(1f).clickable { vm.toggleToolEnabled(k) }) {
                         Column(modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(if (on) "●" else "○", color = if (on) Color(0xFF4ADE80) else ObsidianTheme.Muted)
-                            Text(k, style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(k, style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
         ObsidianCard {
-            Text("Task & Project Chats", style = MaterialTheme.typography.titleSmall, color = Color.White)
+            Text("Task & Project Chats", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.TextPrimary)
             Surface(color = ObsidianTheme.Pill, shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder), modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    androidx.compose.foundation.text.BasicTextField(value = projName, onValueChange = { projName = it }, singleLine = true, textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White), modifier = Modifier.weight(1f), decorationBox = { inner -> if (projName.isEmpty()) Text("New project or task name...", color = ObsidianTheme.Muted); inner() })
+                    androidx.compose.foundation.text.BasicTextField(value = projName, onValueChange = { projName = it }, singleLine = true, textStyle = MaterialTheme.typography.bodyMedium.copy(color = ObsidianTheme.TextPrimary), modifier = Modifier.weight(1f), decorationBox = { inner -> if (projName.isEmpty()) Text("New project or task...", color = ObsidianTheme.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis); inner() })
                     IconButton(onClick = { vm.newProject(projName); projName = "" }) { Icon(Icons.Rounded.Add, contentDescription = "New", tint = accentColor) }
                     IconButton(onClick = { vm.saveCurrentProject(projName.ifBlank { projs.firstOrNull { it.id == activeProj }?.name ?: "" }); projName = "" }) { Icon(Icons.Rounded.Check, contentDescription = "Save", tint = Color(0xFF4ADE80)) }
                 }
@@ -175,7 +216,7 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color, onP
                 val isAct = pr.id == activeProj
                 Surface(color = if (isAct) accentColor.copy(alpha = 0.14f) else ObsidianTheme.Pill, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                     Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${pr.name} (${pr.msgCount})", modifier = Modifier.weight(1f), color = if (isAct) accentColor else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${pr.name} (${pr.msgCount})", modifier = Modifier.weight(1f), color = if (isAct) accentColor else ObsidianTheme.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         TextButton(onClick = { vm.switchProject(pr.id); onSwitchToChat() }) { Text(if (isAct) "Active" else "Open", color = accentColor) }
                         IconButton(onClick = { vm.deleteProject(pr.id) }) { Icon(Icons.Rounded.Delete, contentDescription = "Del", tint = Color(0xFFFF6B6B)) }
                     }
@@ -183,7 +224,7 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color, onP
             }
         }
         ObsidianCard {
-            Text("LLM Council (/council <question>)", style = MaterialTheme.typography.titleSmall, color = Color.White)
+            Text("LLM Council (/council <question>)", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.TextPrimary)
             Text("1. Members", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 CouncilHelper.allMembers.forEach { (id, lbl) -> val sel = id in cCfg.members; FilterChip(selected = sel, onClick = { val next = if (sel && cCfg.members.size > 1) cCfg.members - id else cCfg.members + id; vm.saveCouncilConfig(cCfg.copy(members = next)) }, label = { Text(lbl) }) }
@@ -194,21 +235,21 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color, onP
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Stage 2 Peer Critique", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD1D5DB))
-                Switch(checked = cCfg.peerReview, onCheckedChange = { vm.saveCouncilConfig(cCfg.copy(peerReview = it)) })
+                NeonToggle(cCfg.peerReview, accentColor) { vm.saveCouncilConfig(cCfg.copy(peerReview = it)) }
             }
         }
         ObsidianCard {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("Knowledge Base (${kbDocs.size})", style = MaterialTheme.typography.titleSmall, color = Color.White); Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { TextButton(onClick = onPickKbDoc, contentPadding = PaddingValues(0.dp)) { Text("+ Add Doc", color = accentColor) }; TextButton(onClick = onOpenVision, contentPadding = PaddingValues(0.dp)) { Text("Vision", color = Color(0xFF22D3EE)) } } }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("Knowledge Base (${kbDocs.size})", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.TextPrimary); Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { TextButton(onClick = onPickKbDoc, contentPadding = PaddingValues(0.dp)) { Text("+ Add Doc", color = accentColor) }; TextButton(onClick = onOpenVision, contentPadding = PaddingValues(0.dp)) { Text("Vision", color = ObsidianTheme.Cyan) } } }
             kbDocs.forEach { d -> Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("• $d", modifier = Modifier.weight(1f), color = Color(0xFFD1D5DB), maxLines = 1, overflow = TextOverflow.Ellipsis); TextButton(onClick = { vm.deleteKnowledgeDoc(d) }) { Text("Remove", color = Color(0xFFFF6B6B)) } } }
         }
         ObsidianCard {
-            Text("Custom Plugins (${plugins.size})", style = MaterialTheme.typography.titleSmall, color = Color.White)
+            Text("Custom Plugins (${plugins.size})", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.TextPrimary)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { OutlinedTextField(value = pName, onValueChange = { pName = it }, label = { Text("Name") }, modifier = Modifier.weight(1f), singleLine = true); OutlinedTextField(value = pTrig, onValueChange = { pTrig = it }, label = { Text("Trigger") }, modifier = Modifier.weight(1f), singleLine = true) }
             OutlinedTextField(value = pUrl, onValueChange = { pUrl = it }, label = { Text("URL with {QUERY}") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             Button(onClick = { if (pName.isNotBlank() && pTrig.isNotBlank()) { vm.addPlugin(pName, pTrig, "OPEN_URL", pUrl); pName = ""; pTrig = ""; pUrl = "" } }) { Text("Add Plugin") }
         }
         ObsidianCard {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("Developer Inspector", style = MaterialTheme.typography.titleSmall, color = Color.White); Switch(checked = devMode, onCheckedChange = { vm.toggleDevMode() }) }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("Developer Inspector", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.TextPrimary); NeonToggle(devMode, accentColor) { vm.toggleDevMode() } }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton(onClick = { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.weight(1f)) { Text("Accessibility") }; OutlinedButton(onClick = { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }, modifier = Modifier.weight(1f)) { Text("Notif Access") } }
             if (devMode && devLogs.isNotEmpty()) { val d = devLogs.first(); Text("${formatLatencyMs(d.durationMs)} • ${d.prompt.take(90)}", style = ObsidianTheme.Mono, color = ObsidianTheme.Muted) }
         }

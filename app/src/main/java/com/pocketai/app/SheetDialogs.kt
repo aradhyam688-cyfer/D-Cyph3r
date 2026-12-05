@@ -194,34 +194,34 @@ fun ThemeStudioSheet(vm: MainViewModel, themeCfg: ThemeConfig, onDismiss: () -> 
     var selBg by remember { mutableStateOf(themeCfg.bgMode) }
     var corner by remember { mutableStateOf(themeCfg.cornerRadius) }
     var glow by remember { mutableStateOf(themeCfg.glowIntensity) }
+    var fastDrift by remember { mutableStateOf(ObsidianTheme.driftSpeed > 1.2f) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = ObsidianTheme.Card, dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0x55FFFFFF)) }) {
         Column(modifier = Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("UI & Theme Studio", style = MaterialTheme.typography.titleMedium, color = Color.White)
+            Text("UI & Theme Studio", style = MaterialTheme.typography.titleMedium, color = ObsidianTheme.TextPrimary)
+            Box(modifier = Modifier.fillMaxWidth().height(118.dp).clip(RoundedCornerShape(18.dp)).background(ObsidianTheme.Bg).border(1.dp, ObsidianTheme.TopLitBorder, RoundedCornerShape(18.dp))) {
+                HorizonGlowBackground(Color(selAccent), glow)
+                Text("Live Preview", modifier = Modifier.align(Alignment.TopStart).padding(12.dp), style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+            }
+            Text("Custom themes", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(Triple("Ember", 0xFFFF3B5CL, 1), Triple("Cyber", 0xFFA6FF3BL, 0), Triple("Arc", 0xFF00E5FFL, 2), Triple("Violet", 0xFFA855F7L, 0)).forEach { (nm, hx, bm) ->
+                listOf(Triple("Obsidian", 0xFFA855F7L, 0), Triple("Ember", 0xFFF97316L, 1), Triple("Aurora", 0xFF22D3EEL, 2), Triple("Rose", 0xFFEC4899L, 0), Triple("Cyber", 0xFFA6FF3BL, 1)).forEach { (nm, hx, bm) ->
                     val sel = selAccent == hx && selBg == bm
-                    Surface(color = Color(0xFF0B0B0F), shape = RoundedCornerShape(14.dp), border = BorderStroke(if (sel) 2.dp else 1.dp, if (sel) Color(hx) else Color(0x33FFFFFF)), modifier = Modifier.weight(1f).height(84.dp).clickable { selAccent = hx; selBg = bm }) {
-                        Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(hx).copy(alpha = 0.35f), Color(0xFF0B0B0F)))).padding(8.dp), contentAlignment = Alignment.BottomStart) {
-                            Text(nm, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color.White)
-                        }
+                    Box(modifier = Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(Color(hx).copy(alpha = 0.78f), ObsidianTheme.Bg))).border(if (sel) 2.dp else 1.dp, if (sel) Color.White else Color(0x28FFFFFF), RoundedCornerShape(14.dp)).clickable { selAccent = hx; selBg = bm }, contentAlignment = Alignment.BottomCenter) {
+                        Text(nm, modifier = Modifier.padding(bottom = 4.dp), style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1)
                     }
                 }
             }
-            Text("Accent Color", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf(0xFFA6FF3BL, 0xFF00E5FFL, 0xFFFF3B5CL, 0xFFA855F7L, 0xFFFFB300L, 0xFFE2E8F0L).forEach { hex ->
-                    Box(modifier = Modifier.size(32.dp).clip(CircleShape).background(Color(hex)).border(if (selAccent == hex) 2.dp else 0.dp, Color.White, CircleShape).clickable { selAccent = hex })
-                }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Haze Intensity", color = ObsidianTheme.TextPrimary); Text("${(glow * 100).toInt()}%", style = ObsidianTheme.Mono, color = Color(selAccent)) }
+            Slider(value = glow, onValueChange = { glow = it }, valueRange = 0.15f..1.0f, colors = SliderDefaults.colors(thumbColor = Color(selAccent), activeTrackColor = Color(selAccent)))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Drift Speed (Fast Aurora)", color = ObsidianTheme.TextPrimary)
+                NeonToggle(fastDrift, Color(selAccent)) { fastDrift = it; ObsidianTheme.driftSpeed = if (it) 2.2f else 1f }
             }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Corner Radius", color = ObsidianTheme.TextPrimary); Text("${corner}dp", style = ObsidianTheme.Mono, color = Color(selAccent)) }
+            Slider(value = corner.toFloat(), onValueChange = { corner = it.toInt() }, valueRange = 8f..24f, colors = SliderDefaults.colors(thumbColor = Color(selAccent), activeTrackColor = Color(selAccent)))
             ColorWheelPicker(selectedColor = Color(selAccent), onColorChange = { c -> selAccent = c.toArgb().toLong() and 0xFFFFFFFFL })
-            Text("Surface Style", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(0 to "Glass", 1 to "AMOLED", 2 to "Slate").forEach { (id, lbl) -> FilterChip(selected = selBg == id, onClick = { selBg = id }, label = { Text(lbl) }) }
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Corner Radius", color = Color.White); Text("${corner}dp", style = ObsidianTheme.Mono, color = Color(selAccent)) }
-            Slider(value = corner.toFloat(), onValueChange = { corner = it.toInt() }, valueRange = 8f..24f)
-            Button(onClick = { vm.saveThemeConfig(themeCfg.copy(accentHex = selAccent, bgMode = selBg, cornerRadius = corner, glowIntensity = glow)); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Apply Theme") }
+            Button(onClick = { ObsidianTheme.driftSpeed = if (fastDrift) 2.2f else 1f; vm.saveThemeConfig(themeCfg.copy(accentHex = selAccent, bgMode = selBg, cornerRadius = corner, glowIntensity = glow)); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Apply Theme") }
         }
     }
 }

@@ -1,22 +1,26 @@
 package com.pocketai.app
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -25,12 +29,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object ObsidianTheme {
-    val Bg = Color(0xFF0B0B0F)
-    val Card = Color(0xFF14141A)
-    val Pill = Color(0xFF1D1D26)
-    val Muted = Color(0xFF9CA3AF)
-    val TopLitBorder = Brush.verticalGradient(listOf(Color(0x22FFFFFF), Color(0x07FFFFFF)))
+    val Bg = Color(0xFF08070D)
+    val Card = Color(0xD9121019)
+    val Pill = Color(0xFF1A1726)
+    val TextPrimary = Color(0xFFF5F3FA)
+    val Muted = Color(0xFFA6A1B2)
+    val Purple = Color(0xFFA855F7)
+    val Cyan = Color(0xFF22D3EE)
+    val Pink = Color(0xFFEC4899)
+    val Orange = Color(0xFFF97316)
+    val TopLitBorder = Brush.verticalGradient(listOf(Color(0x30FFFFFF), Color(0x08FFFFFF)))
     val Mono = TextStyle(fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum")
+    var driftSpeed by mutableStateOf(1f)
 }
 
 fun formatLatencyMs(ms: Long): String = when {
@@ -43,37 +53,73 @@ fun formatLatencyMs(ms: Long): String = when {
 @Composable
 fun ObsidianCard(
     modifier: Modifier = Modifier,
-    radius: Dp = 18.dp,
+    radius: Dp = 20.dp,
     bg: Color = ObsidianTheme.Card,
     borderBrush: Brush = ObsidianTheme.TopLitBorder,
+    glowColor: Color? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Surface(
-        color = bg,
-        shape = RoundedCornerShape(radius),
-        border = BorderStroke(1.dp, borderBrush),
-        modifier = modifier.fillMaxWidth()
-    ) {
+    val glowMod = if (glowColor != null) modifier.drawBehind {
+        drawRect(Brush.radialGradient(listOf(glowColor.copy(alpha = 0.22f), Color.Transparent), center = Offset(size.width * 0.5f, size.height * 0.95f), radius = size.maxDimension * 0.85f))
+    } else modifier
+    Surface(color = bg, shape = RoundedCornerShape(radius), border = BorderStroke(1.dp, borderBrush), modifier = glowMod.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
+}
+
+@Composable
+fun MiniSparkline(values: List<Float>, lineColor: Color, modifier: Modifier = Modifier) {
+    val pts = if (values.size >= 2) values else listOf(0.35f, 0.52f, 0.44f, 0.68f, 0.58f, 0.72f)
+    Canvas(modifier = modifier.fillMaxWidth().height(42.dp)) {
+        val maxV = (pts.maxOrNull() ?: 1f).coerceAtLeast(1f)
+        val minV = pts.minOrNull() ?: 0f
+        val span = (maxV - minV).coerceAtLeast(1f)
+        val stepX = size.width / (pts.size - 1).coerceAtLeast(1)
+        val path = Path(); val fill = Path()
+        pts.forEachIndexed { i, v ->
+            val x = i * stepX
+            val y = size.height - ((v - minV) / span) * (size.height * 0.78f) - size.height * 0.1f
+            if (i == 0) { path.moveTo(x, y); fill.moveTo(x, size.height); fill.lineTo(x, y) }
+            else {
+                val px = (i - 1) * stepX
+                val py = size.height - ((pts[i - 1] - minV) / span) * (size.height * 0.78f) - size.height * 0.1f
+                val cx = (px + x) * 0.5f
+                path.cubicTo(cx, py, cx, y, x, y); fill.cubicTo(cx, py, cx, y, x, y)
+            }
+        }
+        fill.lineTo(size.width, size.height); fill.close()
+        drawPath(fill, Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.36f), Color.Transparent)))
+        drawPath(path, lineColor, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+    }
+}
+
+@Composable
+fun NeonToggle(checked: Boolean, accentColor: Color, onCheckedChange: (Boolean) -> Unit) {
+    val track by animateColorAsState(if (checked) accentColor else Color(0xFF2B2838), label = "nt")
+    val off by animateDpAsState(if (checked) 20.dp else 2.dp, label = "no")
+    Box(
+        modifier = Modifier.width(44.dp).height(26.dp).clip(CircleShape).background(track)
+            .border(1.dp, if (checked) Color.White.copy(alpha = 0.35f) else Color(0x22FFFFFF), CircleShape)
+            .clickable { onCheckedChange(!checked) }.padding(2.dp)
+    ) {
+        Box(modifier = Modifier.offset(x = off).size(20.dp).background(Color.White, CircleShape))
     }
 }
 
 @Composable
 fun CircularKeyGauge(active: Int, total: Int, accent: Color, size: Dp = 92.dp) {
     val frac = if (total <= 0) 0f else (active.toFloat() / total).coerceIn(0f, 1f)
+    val animFrac by animateFloatAsState(frac, tween(700), label = "gauge")
     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size)) {
         Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
             val st = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round)
             drawArc(color = Color(0x22FFFFFF), startAngle = -90f, sweepAngle = 360f, useCenter = false, style = st)
-            if (frac > 0f) {
-                drawArc(
-                    brush = Brush.sweepGradient(listOf(accent, Color(0xFF22D3EE), accent)),
-                    startAngle = -90f, sweepAngle = 360f * frac, useCenter = false, style = st
-                )
+            if (animFrac > 0f) {
+                drawArc(Brush.sweepGradient(listOf(accent, ObsidianTheme.Cyan, ObsidianTheme.Pink, accent)), startAngle = -90f, sweepAngle = 360f * animFrac, useCenter = false, style = st)
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("$active/$total", style = ObsidianTheme.Mono.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold), color = Color.White)
+            Text("$active/$total", style = ObsidianTheme.Mono.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold), color = ObsidianTheme.TextPrimary)
             Text("active", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
         }
     }
@@ -87,10 +133,10 @@ fun TimelineVersionCard(version: String, subtitle: String, items: List<String>, 
             Box(modifier = Modifier.size(12.dp).background(accent, CircleShape))
             Box(modifier = Modifier.width(2.dp).height(if (open) 120.dp else 44.dp).background(Color(0x28FFFFFF)))
         }
-        ObsidianCard(modifier = Modifier.weight(1f).clickable { open = !open }, radius = 14.dp) {
+        ObsidianCard(modifier = Modifier.weight(1f).clickable { open = !open }, radius = 16.dp) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(version, style = ObsidianTheme.Mono.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = Color.White)
+                    Text(version, style = ObsidianTheme.Mono.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = ObsidianTheme.TextPrimary)
                     Text(subtitle, style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
                 }
                 Text(if (open) "Hide" else "View", style = MaterialTheme.typography.labelSmall, color = accent)
@@ -106,48 +152,26 @@ fun TimelineVersionCard(version: String, subtitle: String, items: List<String>, 
 
 @Composable
 fun HorizonGlowBackground(primary: Color, glowIntensity: Float) {
-    val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "horizon")
-    val angle by inf.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * Math.PI).toFloat(),
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = androidx.compose.animation.core.tween(18000, easing = androidx.compose.animation.core.LinearEasing),
-            repeatMode = androidx.compose.animation.core.RepeatMode.Restart
-        ),
-        label = "drift"
-    )
-    val intensity = (glowIntensity * 2.6f).coerceIn(0.38f, 0.85f)
-    val secondary = Color(0xFF8B5CF6)
+    val dur = (18000 / ObsidianTheme.driftSpeed.coerceIn(0.5f, 2.5f)).toInt()
+    val angle by key(dur) {
+        val inf = rememberInfiniteTransition(label = "horizon")
+        inf.animateFloat(0f, (2.0 * Math.PI).toFloat(), infiniteRepeatable(tween(dur, easing = LinearEasing), RepeatMode.Restart), label = "drift")
+    }
+    val intensity = (glowIntensity * 2.4f).coerceIn(0.32f, 0.88f)
     Canvas(modifier = Modifier.fillMaxSize().clipToBounds()) {
         val w = size.width; val h = size.height
-        scale(scaleX = 1.45f, scaleY = 1.45f, pivot = androidx.compose.ui.geometry.Offset(w * 0.5f, h)) {
-            val pCenter = androidx.compose.ui.geometry.Offset(w * (0.45f + 0.08f * kotlin.math.cos(angle)), h * 0.78f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    0.0f to primary.copy(alpha = 0.55f * intensity),
-                    0.45f to primary.copy(alpha = 0.22f * intensity),
-                    1.0f to Color.Transparent,
-                    center = pCenter, radius = h * 0.68f
-                ),
-                radius = h * 0.68f, center = pCenter
-            )
-            val coreCenter = androidx.compose.ui.geometry.Offset(w * (0.58f + 0.10f * kotlin.math.sin(angle)), h * 1.03f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    0.0f to Color.White.copy(alpha = 0.85f * intensity),
-                    0.22f to secondary.copy(alpha = 0.55f * intensity),
-                    0.55f to primary.copy(alpha = 0.18f * intensity),
-                    1.0f to Color.Transparent,
-                    center = coreCenter, radius = w * 0.72f
-                ),
-                radius = w * 0.72f, center = coreCenter
-            )
+        scale(scaleX = 1.45f, scaleY = 1.45f, pivot = Offset(w * 0.5f, h)) {
+            val pCenter = Offset(w * (0.42f + 0.09f * kotlin.math.cos(angle)), h * 0.78f)
+            drawCircle(Brush.radialGradient(0f to primary.copy(alpha = 0.52f * intensity), 0.48f to ObsidianTheme.Pink.copy(alpha = 0.20f * intensity), 1f to Color.Transparent, center = pCenter, radius = h * 0.68f), radius = h * 0.68f, center = pCenter)
+            val coreCenter = Offset(w * (0.60f + 0.11f * kotlin.math.sin(angle)), h * 1.02f)
+            drawCircle(Brush.radialGradient(0f to Color.White.copy(alpha = 0.75f * intensity), 0.24f to ObsidianTheme.Cyan.copy(alpha = 0.42f * intensity), 0.55f to ObsidianTheme.Purple.copy(alpha = 0.22f * intensity), 1f to Color.Transparent, center = coreCenter, radius = w * 0.74f), radius = w * 0.74f, center = coreCenter)
         }
     }
 }
+
 @Composable
 fun GlassyPillButton(selected: Boolean, accentColor: Color, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
-    val bg by androidx.compose.animation.animateColorAsState(if (selected) accentColor.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f), label = "gbg")
+    val bg by animateColorAsState(if (selected) accentColor.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f), label = "gbg")
     val br = Brush.verticalGradient(if (selected) listOf(accentColor.copy(alpha = 0.72f), accentColor.copy(alpha = 0.20f)) else listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.05f)))
     Surface(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(50), color = bg, border = BorderStroke(1.dp, br)) {
         Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp), content = content)
@@ -156,26 +180,20 @@ fun GlassyPillButton(selected: Boolean, accentColor: Color, onClick: () -> Unit,
 
 @Composable
 fun GlassyComposerBar(text: String, onTextChange: (String) -> Unit, accentColor: Color, hint: String, isListening: Boolean, onAttach: () -> Unit, onMic: () -> Unit, onSend: () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        shape = RoundedCornerShape(24.dp),
-        color = Color(0xAA14161D),
-        border = BorderStroke(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.05f))))
-    ) {
+    Surface(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(24.dp), color = ObsidianTheme.Card, border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder)) {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
             androidx.compose.foundation.text.BasicTextField(
-                value = text, onValueChange = onTextChange,
-                textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+                value = text, onValueChange = onTextChange, textStyle = TextStyle(color = ObsidianTheme.TextPrimary, fontSize = 15.sp),
                 cursorBrush = SolidColor(accentColor), maxLines = 4, modifier = Modifier.fillMaxWidth(),
-                decorationBox = { inner -> if (text.isEmpty()) Text(hint, color = Color.White.copy(alpha = 0.45f), fontSize = 15.sp); inner() }
+                decorationBox = { inner -> if (text.isEmpty()) Text(hint, color = ObsidianTheme.Muted.copy(alpha = 0.65f), fontSize = 15.sp); inner() }
             )
             Spacer(Modifier.height(6.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onAttach, modifier = Modifier.size(32.dp)) { Icon(androidx.compose.material.icons.Icons.Rounded.Add, contentDescription = "Attach", tint = Color.White.copy(0.85f)) }
+                IconButton(onClick = onAttach, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.Add, contentDescription = "Attach", tint = Color.White.copy(0.85f)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onMic, modifier = Modifier.size(32.dp)) { Icon(if (isListening) androidx.compose.material.icons.Icons.Rounded.GraphicEq else androidx.compose.material.icons.Icons.Rounded.Mic, contentDescription = "Voice", tint = if (isListening) accentColor else Color.White.copy(0.85f)) }
+                    IconButton(onClick = onMic, modifier = Modifier.size(32.dp)) { Icon(if (isListening) Icons.Rounded.GraphicEq else Icons.Rounded.Mic, contentDescription = "Voice", tint = if (isListening) accentColor else Color.White.copy(0.85f)) }
                     Surface(onClick = onSend, shape = CircleShape, color = accentColor, modifier = Modifier.size(34.dp)) {
-                        Box(contentAlignment = Alignment.Center) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = Color.Black, modifier = Modifier.size(17.dp)) }
+                        Box(contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = Color.Black, modifier = Modifier.size(17.dp)) }
                     }
                 }
             }
@@ -185,7 +203,7 @@ fun GlassyComposerBar(text: String, onTextChange: (String) -> Unit, accentColor:
 
 @Composable
 fun ParamStepperCard(label: String, valueText: String, accentColor: Color, onMinus: () -> Unit, onPlus: () -> Unit, modifier: Modifier = Modifier) {
-    ObsidianCard(modifier = modifier, radius = 14.dp) {
+    ObsidianCard(modifier = modifier, radius = 16.dp) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
             Text(valueText, style = ObsidianTheme.Mono.copy(fontWeight = FontWeight.Bold), color = accentColor)
