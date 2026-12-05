@@ -43,28 +43,61 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Stats & Telemetry", style = MaterialTheme.typography.titleLarge, color = accentColor)
 
-        Surface(color = Color(0x1EFFFFFF), shape = RoundedCornerShape(22.dp), border = BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)), modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Surface(color = Color(0xFF0D0F14), shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, Color(0x558B5CF6)), modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("API Key Bar • ${cloudCfg.provider.label}", style = MaterialTheme.typography.titleSmall, color = accentColor)
-                    Surface(color = (if (remKeys > 0) Color(0xFF4ADE80) else Color(0xFFFF5252)).copy(alpha = 0.18f), shape = RoundedCornerShape(12.dp)) {
-                        Text(if (totKeys == 0) "No Keys" else "$remDaily/$totDaily Today (PT)", modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = if (remKeys > 0) Color(0xFF4ADE80) else Color(0xFFFF5252))
+                    Text("API Key Health • ${cloudCfg.provider.label}", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                    Surface(color = Color(0x228B5CF6), shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, Color(0x668B5CF6))) {
+                        Text("Resets 00:00 PT", modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = Color(0xFFC4B5FD))
                     }
                 }
-                Text("Model: ${cloudCfg.model} • Add comma-separated keys in API for auto-rotation", style = MaterialTheme.typography.labelSmall, color = Color(0xFF9C9CA8))
-                if (totKeys > 0) { LinearProgressIndicator(progress = { (if (totDaily == 0) 0f else remDaily.toFloat() / totDaily) }, modifier = Modifier.fillMaxWidth().height(8.dp), color = if (remDaily * 2 > totDaily) Color(0xFF4ADE80) else if (remDaily > 0) Color(0xFFFACC15) else Color(0xFFFF5252), trackColor = Color(0x22FFFFFF)) }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val pctLeft = if (totDaily == 0) 0 else (remDaily * 100 / totDaily)
+                    listOf(
+                        "Active Keys" to "$remKeys/$totKeys",
+                        "Quota Left" to "$pctLeft% ($remDaily)",
+                        "Model" to cloudCfg.model.removePrefix("gemini-")
+                    ).forEach { (k, v) ->
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(k, style = MaterialTheme.typography.labelSmall, color = Color(0xFF9CA3AF))
+                            Text(v, style = MaterialTheme.typography.titleSmall, color = Color.White)
+                        }
+                    }
+                }
+                if (totDaily > 0) {
+                    val activeF = (remDaily.toFloat() / totDaily).coerceIn(0f, 1f)
+                    val usedF = (1f - activeF).coerceIn(0f, 1f)
+                    val exhF = if (totKeys > 0) ((totKeys - remKeys).toFloat() / totKeys).coerceIn(0f, 1f) else 0f
+                    Row(modifier = Modifier.fillMaxWidth().height(8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (activeF > 0.01f) Box(modifier = Modifier.weight(activeF).fillMaxHeight().background(Color(0xFF8B5CF6), RoundedCornerShape(4.dp)))
+                        if ((usedF - exhF) > 0.01f) Box(modifier = Modifier.weight((usedF - exhF).coerceAtLeast(0.01f)).fillMaxHeight().background(Color(0xFFFACC15), RoundedCornerShape(4.dp)))
+                        if (exhF > 0.01f) Box(modifier = Modifier.weight(exhF).fillMaxHeight().background(Color(0xFFEF4444), RoundedCornerShape(4.dp)))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("● Active", style = MaterialTheme.typography.labelSmall, color = Color(0xFFA78BFA))
+                        Text("● Used", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFDE047))
+                        Text("● Exhausted", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFCA5A5))
+                    }
+                }
                 if (keyItems.isNotEmpty()) {
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         keyItems.forEachIndexed { i, (k, ok) ->
                             val remK = if (ok) (keyCap - CloudHelper.usedToday(k)).coerceAtLeast(0) else 0
-                            val masked = "Key ${i + 1} (••${k.takeLast(4)}) $remK/$keyCap"
-                            Surface(color = Color(0x16FFFFFF), shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, if (ok) Color(0xFF4ADE80) else Color(0xFFFF5252))) {
-                                Text(if (ok) "● $masked" else "✕ $masked", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = if (ok) Color(0xFFD1FAE5) else Color(0xFFFCA5A5))
+                            Surface(color = Color(0x12FFFFFF), shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, Color(0x22FFFFFF)), modifier = Modifier.fillMaxWidth()) {
+                                Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Key ${i + 1}  ••••${k.takeLast(4)}", style = MaterialTheme.typography.bodySmall, color = Color.White)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("$remK/$keyCap left", style = MaterialTheme.typography.labelSmall, color = Color(0xFF9CA3AF))
+                                        Surface(color = (if (ok) Color(0xFF4ADE80) else Color(0xFFEF4444)).copy(alpha = 0.16f), shape = RoundedCornerShape(8.dp)) {
+                                            Text(if (ok) "Active" else "Cooldown", modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = if (ok) Color(0xFF4ADE80) else Color(0xFFFCA5A5))
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                     if (remKeys < totKeys) {
-                        TextButton(onClick = { CloudHelper.resetExhaustedKeys(); keyTick++ }, contentPadding = PaddingValues(0.dp)) { Text("Reset Exhausted Keys", color = accentColor) }
+                        TextButton(onClick = { CloudHelper.resetExhaustedKeys(); keyTick++ }, contentPadding = PaddingValues(0.dp)) { Text("Reset Cooldown Keys", color = Color(0xFFA78BFA)) }
                     }
                 }
             }
