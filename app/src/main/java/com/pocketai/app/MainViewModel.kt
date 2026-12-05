@@ -2018,7 +2018,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun askCloudForHelp(query: String, screenContext: String? = null) {
         val cfg = _cloudConfig.value; _isGenerating.value = true
-        appendMessage("Cloud (${cfg.provider.label})", "")
+        var cMsgId: Long? = null
+        appendMessage("Cloud (${cfg.provider.label})", "") { cMsgId = it }
         viewModelScope.launch(Dispatchers.IO) {
             val web = if (_liveWeb.value && isOnline() && screenContext.isNullOrBlank()) CloudHelper.fetchWebText(query) else ""
             val full = buildString {
@@ -2035,7 +2036,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             logUsage(cfg.provider.label, query, dur, !ans.startsWith("Cloud error"))
             if (_devMode.value) _devLogs.value = (listOf(DevLogEntry(full.take(400), ans.take(400), dur)) + _devLogs.value).take(12)
             val list = _messages.value.toMutableList()
-            if (list.isNotEmpty() && list.last().text.isBlank()) { list[list.lastIndex] = ChatMessage("Cloud (${cfg.provider.label})", ans); _messages.value = list }
+            if (list.isNotEmpty() && list.last().text.isBlank()) { list[list.lastIndex] = ChatMessage("Cloud (${cfg.provider.label})", ans); _messages.value = list; cMsgId?.let { id -> messageDao.updateText(id, ans) } }
             else appendMessage("Cloud (${cfg.provider.label})", ans)
             _isGenerating.value = false
         }
