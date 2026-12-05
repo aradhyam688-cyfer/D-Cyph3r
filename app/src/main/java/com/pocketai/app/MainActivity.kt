@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     var showCrash by remember { mutableStateOf(crash) }
                     if (showCrash != null) {
-                        Column(modifier = Modifier.fillMaxSize().systemBarsPadding().padding(12.dp)) {
+                        Column(modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(12.dp)) {
                             Button(onClick = {
                                 prefs.edit().remove("last_crash").apply()
                                 showCrash = null
@@ -248,6 +248,14 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
     var showVisionDialog by remember { mutableStateOf(false) }
     val dbgWait by vm.debugWaiting.collectAsState()
     val floatMode by vm.floatingMode.collectAsState()
+    var showAttachMenu by remember { mutableStateOf(false) }
+    val camLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
+        if (bmp != null) {
+            val f = java.io.File(context.cacheDir, "cam_${System.currentTimeMillis()}.jpg")
+            f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+            vm.analyzeImageUri(android.net.Uri.fromFile(f))
+        }
+    }
     val attachPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { val mt = context.contentResolver.getType(it).orEmpty(); if (mt.startsWith("image/")) vm.analyzeImageUri(it) else vm.attachDocumentUri(it) } }
     val kbPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.importKnowledgeDoc(it, it.lastPathSegment ?: "doc") } }
     val vlmPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION); vm.saveVisionConfig(vm.visionConfig.value.copy(modelUri = it.toString(), modelName = it.lastPathSegment ?: "VLM")) } }
@@ -434,23 +442,30 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                 when (tabIdx) {
                     1 -> Box(modifier = Modifier.fillMaxSize()) { ToolsManagerTab(vm, accentColor, dynBorder, onPickKbDoc = { kbPicker.launch(arrayOf("*/*")) }, onOpenVision = { showVisionDialog = true }, onSwitchToChat = { activeTab = 0 }) }
                     2 -> Box(modifier = Modifier.fillMaxSize()) { DashboardTab(vm, accentColor, dynBorder) }
-                    3 -> Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Updates & Credits", style = MaterialTheme.typography.titleLarge, color = accentColor)
-                    Surface(color = GlassFill, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Credits", style = MaterialTheme.typography.titleMedium, color = accentColor)
-                            Text("• Creator & Lead Developer: aradhyam688-cyfer", color = Color(0xFFF0F0F5))
-                            Text("• Co-Architect & AI Engineering: Gemini", color = Color(0xFFF0F0F5))
-                            Text("• Engine & Stack: llamacpp-kotlin, Qwen2.5 / Unsloth, Jetpack Compose & Room", style = MaterialTheme.typography.bodySmall, color = Color(0xFFB5B5C2))
+                    3 -> Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Updates & Credits", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                        ObsidianCard {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Box(modifier = Modifier.size(40.dp).background(accentColor.copy(alpha = 0.18f), CircleShape).border(1.dp, accentColor, CircleShape), contentAlignment = Alignment.Center) {
+                                    Text("DC", style = ObsidianTheme.Mono.copy(fontWeight = FontWeight.Bold), color = accentColor)
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("aradhyam688-cyfer", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                                    Text("Creator & Lead Developer • D-Cyph3r", style = MaterialTheme.typography.labelSmall, color = Color(0xFF4ADE80))
+                                }
+                            }
+                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("llamacpp-kotlin", "Qwen2.5", "Gemini Vision", "Jetpack Compose", "Room").forEach { st ->
+                                    Surface(color = ObsidianTheme.Pill, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder)) {
+                                        Text(st, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = Color(0xFFD1D5DB))
+                                    }
+                                }
+                            }
                         }
-                    }
-                    Surface(color = GlassFill, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Changelog", style = MaterialTheme.typography.titleMedium, color = accentColor)
-                            Text("v3.2 — Hinglish Hindi-Doc Summaries, Safe /research & Context Fix\n• Hindi/Devanagari PDFs reply in Hinglish for 3x longer output\n• Fixed double KB injection, 2-page /research & lazy OCR singletons\n\nv3.1 — Ultron EQ, Rich Math/Markdown, /research, Crash Log & Safe Streaming", color = Color.White)
-                            Text("• Offloaded Accessibility scans off main thread + added Ultra-Light/Balanced/Max presets\n• Upgraded Ultron metallic DSP voice + persistent settings\n• Added Mix (Hinglish + Punjabi + Hindi) voice & script normalizer\n• Added Call <contact> (WhatsApp or Phone), date-aware WhatsApp links, and incoming message summarizer\n• Added Live Web Facts, categorized /help, Auto Chat-Templates & Theme Colors\n• Added PDF Summary (on-screen & WhatsApp), online/offline topic summarise, & emoji typing", style = MaterialTheme.typography.bodySmall, color = Color(0xFFB5B5C2))
-                        }
-                    }
+                        Text("Changelog", style = MaterialTheme.typography.titleMedium, color = ObsidianTheme.Muted)
+                        TimelineVersionCard("v3.3", "LLM Council, Gemini Vision & Obsidian UI", listOf("3-stage /council across Local + Gemini + OpenAI + Claude", "Gemini Vision direct PDF/screen/camera reading", "Live 60s RPM Cooldown Bar + Pacific Time daily quota"), accentColor, defaultOpen = true)
+                        TimelineVersionCard("v3.2", "Task Projects, STEM Engine & Wake Service", listOf("Multi-project chat switcher in Tools tab", "StemHelper exact math & molar mass solver", "Background WakeWordService + voice contact selection"), Color(0xFF22D3EE))
+                        TimelineVersionCard("v3.1", "Ultron Voice DSP, /research & Live Web", listOf("Ultron metallic DSP + Mix (EN/HI/PA) normalizer", "WhatsApp PDF/link automation & Call router", "Live Web facts & categorized /help"), Color(0xFFA78BFA))
                     }
                     else -> Column(modifier = Modifier.fillMaxSize()) {
             val header = buildString {
@@ -537,18 +552,25 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
             }
 
             if (dbgWait) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Button(onClick = { vm.debugStepContinue(true) }) { Text("Step") }; OutlinedButton(onClick = { vm.debugStepContinue(false) }) { Text("Skip") } } }
+            Box {
+                DropdownMenu(expanded = showAttachMenu, onDismissRequest = { showAttachMenu = false }, containerColor = ObsidianTheme.Card) {
+                    DropdownMenuItem(text = { Text("Camera (Photo)", color = Color.White) }, leadingIcon = { Icon(Icons.Rounded.CameraAlt, null, tint = accentColor) }, onClick = { showAttachMenu = false; camLauncher.launch(null) })
+                    DropdownMenuItem(text = { Text("Gallery Image", color = Color.White) }, leadingIcon = { Icon(Icons.Rounded.Image, null, tint = Color(0xFF22D3EE)) }, onClick = { showAttachMenu = false; attachPicker.launch(arrayOf("image/*")) })
+                    DropdownMenuItem(text = { Text("PDF / Document", color = Color.White) }, leadingIcon = { Icon(Icons.Rounded.Description, null, tint = Color(0xFFA78BFA)) }, onClick = { showAttachMenu = false; kbPicker.launch(arrayOf("*/*")) })
+                }
+            }
             GlassyComposerBar(
                 text = input, onTextChange = { input = it }, accentColor = accentColor,
                 hint = "Ask ${voiceCfg.agentName} or /command...", isListening = isListening,
-                onAttach = { kbPicker.launch(arrayOf("*/*")) },
+                onAttach = { showAttachMenu = true },
                 onMic = { if (isListening) voice.stopListening() else { val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; if (ok) voice.startListening() else micPermLauncher.launch(Manifest.permission.RECORD_AUDIO) } },
                 onSend = { if (!isGenerating && !isNavigating && input.isNotBlank()) { vm.sendMessage(input); input = "" } }
             )
-            Spacer(Modifier.height(4.dp))
-            GlassPillNavBar(activeTab = activeTab, accentColor = accentColor, borderColor = dynBorder, labelMode = themeCfg.navLabelMode, onSelect = { activeTab = it })
         }
     }
 }
+            Spacer(Modifier.height(4.dp))
+            GlassPillNavBar(activeTab = activeTab, accentColor = accentColor, borderColor = dynBorder, labelMode = themeCfg.navLabelMode, onSelect = { activeTab = it })
 }
 }
 }
