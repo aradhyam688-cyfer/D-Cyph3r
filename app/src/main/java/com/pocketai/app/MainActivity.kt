@@ -259,14 +259,6 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
         }
     }
     LaunchedEffect(Unit) { vm.refreshRamTemp() }
-    LaunchedEffect(choices) {
-        if (choices.isNotEmpty() && voiceEnabled) {
-            val opts = choices.take(4).mapIndexed { idx, el -> "${idx + 1}. ${el.displayLabel.take(28)}" }.joinToString(", ")
-            voice.speak("Multiple contacts found: $opts. Say a number or name.")
-            kotlinx.coroutines.delay(2400L)
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice.startListening()
-        }
-    }
 
     var input by remember { mutableStateOf("") }
     var voiceEnabled by remember { mutableStateOf(true) }
@@ -276,7 +268,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
     var showModelsDialog by remember { mutableStateOf(false) }
     var showVoiceDialog by remember { mutableStateOf(false) }
     var showParamsDialog by remember { mutableStateOf(false) }
-    val uiPrefs = remember { context.getSharedPreferences("ui_flags", Context.MODE_PRIVATE) }
+    val uiPrefs = remember { context.getSharedPreferences("ui_flags", android.content.Context.MODE_PRIVATE) }
     var showOverlayPrompt by remember { mutableStateOf(!android.provider.Settings.canDrawOverlays(context) && !uiPrefs.getBoolean("seenOverlay", false)) }
     val listState = rememberLazyListState()
 
@@ -542,6 +534,14 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
         )
     }
 
+    LaunchedEffect(choices) {
+        if (choices.isNotEmpty() && voiceEnabled) {
+            val opts = choices.take(4).mapIndexed { idx, el -> "${idx + 1}. ${el.displayLabel.take(28)}" }.joinToString(", ")
+            voice.speak("Multiple contacts found: $opts. Say a number or name.")
+            kotlinx.coroutines.delay(2400L)
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) voice.startListening()
+        }
+    }
     if (showOverlayPrompt) {
         AlertDialog(
             onDismissRequest = { uiPrefs.edit().putBoolean("seenOverlay", true).apply(); showOverlayPrompt = false },
@@ -550,14 +550,14 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
             confirmButton = {
                 Button(onClick = {
                     uiPrefs.edit().putBoolean("seenOverlay", true).apply(); showOverlayPrompt = false
-                    runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))) }
+                    runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${context.packageName}"))) }
                 }) { Text("Overlay Settings") }
             },
             dismissButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TextButton(onClick = {
                         uiPrefs.edit().putBoolean("seenOverlay", true).apply(); showOverlayPrompt = false
-                        runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) }
+                        runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))) }
                     }) { Text("App Perms") }
                     TextButton(onClick = { uiPrefs.edit().putBoolean("seenOverlay", true).apply(); showOverlayPrompt = false }) { Text("Later") }
                 }
