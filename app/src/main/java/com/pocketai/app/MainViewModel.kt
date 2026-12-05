@@ -1308,6 +1308,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             appendMessage("You", trimmed); askCloudForHelp(q); return
         }
         if (trimmed.isBlank() || _isGenerating.value) return
+        val curChoices = _choicePrompt.value
+        if (curChoices.isNotEmpty()) {
+            val lowC = trimmed.lowercase()
+            if (Regex("""(?i)\b(cancel|stop|dismiss|close|nahi|mat)\b""").containsMatchIn(lowC)) { dismissChoices(); return }
+            val ordIdx = when {
+                Regex("""(?i)\b(1|one|first|1st|pehla|pehle)\b""").containsMatchIn(lowC) -> 0
+                Regex("""(?i)\b(2|two|second|2nd|doosra|dusra)\b""").containsMatchIn(lowC) -> 1
+                Regex("""(?i)\b(3|three|third|3rd|teesra)\b""").containsMatchIn(lowC) -> 2
+                Regex("""(?i)\b(4|four|fourth|4th|chautha)\b""").containsMatchIn(lowC) -> 3
+                else -> null
+            }
+            val picked = ordIdx?.let { curChoices.getOrNull(it) } ?: curChoices.firstOrNull { it.displayLabel.contains(trimmed, true) || lowC.contains(it.displayLabel.lowercase().take(12)) }
+            if (picked != null) { appendMessage("You", trimmed); selectChoice(picked); return }
+        }
         activeGoal = trimmed; stepCount = 0; lastToolTag = ""; consecutiveFailures = 0; lastSearchQuery = ""
         appendMessage("You", trimmed)
 
