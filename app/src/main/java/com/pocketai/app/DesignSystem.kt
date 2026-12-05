@@ -9,6 +9,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
@@ -94,6 +96,48 @@ fun TimelineVersionCard(version: String, subtitle: String, items: List<String>, 
                     items.forEach { line -> Text("• $line", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD1D5DB)) }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun HorizonGlowBackground(primary: Color, glowIntensity: Float) {
+    val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "horizon")
+    val angle by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * Math.PI).toFloat(),
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(18000, easing = androidx.compose.animation.core.LinearEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Restart
+        ),
+        label = "drift"
+    )
+    val intensity = (glowIntensity * 2.2f).coerceIn(0.18f, 0.78f)
+    val secondary = Color(0xFF8B5CF6)
+    Canvas(modifier = Modifier.fillMaxSize().clipToBounds()) {
+        val w = size.width; val h = size.height
+        androidx.compose.ui.graphics.drawscope.scale(scaleX = 1.55f, scaleY = 0.85f, pivot = androidx.compose.ui.geometry.Offset(w * 0.5f, h)) {
+            val pCenter = androidx.compose.ui.geometry.Offset(w * (0.45f + 0.08f * kotlin.math.cos(angle)), h * 0.96f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0.0f to primary.copy(alpha = 0.55f * intensity),
+                    0.45f to primary.copy(alpha = 0.22f * intensity),
+                    1.0f to Color.Transparent,
+                    center = pCenter, radius = w * 0.95f
+                ),
+                radius = w * 0.95f, center = pCenter
+            )
+            val coreCenter = androidx.compose.ui.geometry.Offset(w * (0.58f + 0.10f * kotlin.math.sin(angle)), h * 1.03f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0.0f to Color.White.copy(alpha = 0.85f * intensity),
+                    0.22f to secondary.copy(alpha = 0.55f * intensity),
+                    0.55f to primary.copy(alpha = 0.18f * intensity),
+                    1.0f to Color.Transparent,
+                    center = coreCenter, radius = w * 0.72f
+                ),
+                radius = w * 0.72f, center = coreCenter
+            )
         }
     }
 }

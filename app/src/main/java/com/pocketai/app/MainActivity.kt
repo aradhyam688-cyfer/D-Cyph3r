@@ -485,8 +485,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
         else -> Brush.verticalGradient(listOf(bgColor, bgColor))
     }
     Box(modifier = Modifier.fillMaxSize().background(bgBrush)) {
-        Box(modifier = Modifier.size(260.dp).offset(x = (-60).dp, y = 40.dp).background(Brush.radialGradient(listOf(Color(0x28FFFFFF), Color.Transparent)), CircleShape))
-        Box(modifier = Modifier.size(220.dp).align(Alignment.BottomEnd).offset(x = 50.dp, y = (-80).dp).background(Brush.radialGradient(listOf(accentColor.copy(alpha = themeCfg.glowIntensity), Color.Transparent)), CircleShape))
+        HorizonGlowBackground(accentColor, themeCfg.glowIntensity)
 
         Column(modifier = Modifier.fillMaxSize().systemBarsPadding().padding(12.dp)) {
             AnimatedContent(
