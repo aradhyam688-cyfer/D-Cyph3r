@@ -318,74 +318,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
             vm.loadModel(it.toString())
         }
     }
-    if (showParamsDialog) {
-        var preset by remember { mutableStateOf(modelCfg.preset) }
-        var ctx by remember { mutableStateOf(modelCfg.contextLength.toString()) }
-        var turns by remember { mutableStateOf(modelCfg.historyTurns.toString()) }
-        var threads by remember { mutableStateOf(modelCfg.threads.toString()) }
-        var maxTok by remember { mutableStateOf(modelCfg.maxTokens.toString()) }
-        var temp by remember { mutableStateOf(modelCfg.temperature.toString()) }
-        var topP by remember { mutableStateOf(modelCfg.topP.toString()) }
-        var autoUnload by remember { mutableStateOf(modelCfg.autoUnloadOnBg) }
-        var tpl by remember { mutableStateOf(modelCfg.chatTemplate) }
-        var sysP by remember { mutableStateOf(modelCfg.systemPrompt) }
-        AlertDialog(
-            onDismissRequest = { showParamsDialog = false },
-            title = { Text("Optimization & Parameters") },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Ultra-Light", "Balanced", "Max").forEach { pName ->
-                            FilterChip(selected = preset == pName, onClick = {
-                                preset = pName
-                                when (pName) {
-                                    "Ultra-Light" -> { ctx = "512"; threads = "2"; maxTok = "128"; turns = "4"; autoUnload = true }
-                                    "Balanced" -> { ctx = "1024"; threads = "4"; maxTok = "256"; turns = "6"; autoUnload = false }
-                                    "Max" -> { ctx = "2048"; threads = "6"; maxTok = "512"; turns = "8"; autoUnload = false }
-                                }
-                            }, label = { Text(pName) })
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(value = ctx, onValueChange = { ctx = it }, label = { Text("n_ctx") }, modifier = Modifier.weight(1f), singleLine = true)
-                        OutlinedTextField(value = threads, onValueChange = { threads = it }, label = { Text("Threads") }, modifier = Modifier.weight(1f), singleLine = true)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(value = maxTok, onValueChange = { maxTok = it }, label = { Text("Max Tok") }, modifier = Modifier.weight(1f), singleLine = true)
-                        OutlinedTextField(value = turns, onValueChange = { turns = it }, label = { Text("History") }, modifier = Modifier.weight(1f), singleLine = true)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(value = temp, onValueChange = { temp = it }, label = { Text("Temp") }, modifier = Modifier.weight(1f), singleLine = true)
-                        OutlinedTextField(value = topP, onValueChange = { topP = it }, label = { Text("Top-p") }, modifier = Modifier.weight(1f), singleLine = true)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("AUTO", "CHATML", "LLAMA3", "GEMMA").forEach { tName ->
-                            FilterChip(selected = tpl == tName, onClick = { tpl = tName }, label = { Text(tName) })
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = autoUnload, onCheckedChange = { autoUnload = it })
-                        Text("Auto-free RAM in background")
-                    }
-                    OutlinedTextField(value = sysP, onValueChange = { sysP = it }, label = { Text("Custom System Prompt") }, maxLines = 2)
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    vm.saveModelConfig(modelCfg.copy(
-                        preset = preset, contextLength = ctx.toIntOrNull() ?: 1024,
-                        threads = (threads.toIntOrNull() ?: 4).coerceIn(1, 8),
-                        maxTokens = (maxTok.toIntOrNull() ?: 256).coerceIn(64, 1024),
-                        historyTurns = turns.toIntOrNull() ?: 6,
-                        temperature = temp.toFloatOrNull() ?: 0.7f, topP = topP.toFloatOrNull() ?: 0.9f,
-                        autoUnloadOnBg = autoUnload, chatTemplate = tpl, systemPrompt = sysP
-                    ))
-                    showParamsDialog = false
-                }) { Text("Save") }
-            },
-            dismissButton = { TextButton(onClick = { showParamsDialog = false }) { Text("Cancel") } }
-        )
-    }
+    if (showParamsDialog) ParamsSheet(vm, modelCfg, Color(themeCfg.accentHex)) { showParamsDialog = false }
 
     if (showModelsDialog) ModelsSheet(vm, Color(themeCfg.accentHex), { picker.launch(arrayOf("*/*")) }, { showParamsDialog = true }, { showCloudDialog = true }, { showVisionDialog = true }, { showVoiceDialog = true }) { showModelsDialog = false }
 
@@ -529,106 +462,34 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                 voiceStatus?.let { append(" • $it") }
             }
             var showToolbar by remember { mutableStateOf(true) }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                val dotColor = when {
-                    isListening -> Color(0xFFFFB300)
-                    status.startsWith("Ready") -> accentColor
-                    else -> Color(0xFFFF5252)
-                }
-                Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(dotColor))
-                Text(text = if (themeCfg.hideTelemetry) "D-Cyph3r" else header, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                TextButton(onClick = { showToolbar = !showToolbar }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) { Text(if (showToolbar) "▲" else "▼", color = accentColor) }
-            }
-            Spacer(Modifier.height(8.dp))
-
-            AnimatedVisibility(visible = showToolbar, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilledTonalIconButton(colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = GlassFill, contentColor = Color.White), modifier = Modifier.border(1.dp, dynBorder, CircleShape), onClick = { showModelsDialog = true }) { Icon(Icons.Rounded.Memory, contentDescription = "Models") }
-                FilledTonalIconButton(colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = GlassFill, contentColor = Color.White), modifier = Modifier.border(1.dp, dynBorder, CircleShape), onClick = { showCloudDialog = true }) { Icon(Icons.Rounded.Cloud, contentDescription = "API") }
-                FilledTonalIconButton(colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = GlassFill, contentColor = Color.White), modifier = Modifier.border(1.dp, dynBorder, CircleShape), onClick = { showVoiceDialog = true }) { Icon(Icons.Rounded.RecordVoiceOver, contentDescription = "Voice") }
-                FilledTonalIconButton(colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = GlassFill, contentColor = Color.White), modifier = Modifier.border(1.dp, dynBorder, CircleShape), onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Icon(Icons.Rounded.AccessibilityNew, contentDescription = "Access") }
-                FilterChip(selected = fastAuto, onClick = { vm.toggleFastAuto() }, leadingIcon = { Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(16.dp)) }, label = { Text("Fast") })
-                FilterChip(selected = liveWeb, onClick = { vm.toggleLiveWeb() }, leadingIcon = { Icon(Icons.Rounded.Public, contentDescription = null, modifier = Modifier.size(16.dp)) }, label = { Text("Web") })
-                FilterChip(selected = floatMode, onClick = { vm.toggleFloatingMode() }, leadingIcon = { Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = null, modifier = Modifier.size(16.dp)) }, label = { Text("Float") })
-                FilterChip(selected = voiceEnabled, onClick = { voiceEnabled = !voiceEnabled; if (!voiceEnabled) voice.stopSpeaking() }, leadingIcon = { Icon(if (voiceEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff, contentDescription = null, modifier = Modifier.size(16.dp)) }, label = { Text(if (voiceEnabled) "TTS" else "Mute") })
-                FilledTonalIconButton(colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = GlassFill, contentColor = accentColor), modifier = Modifier.border(1.dp, dynBorder, CircleShape), onClick = { showThemeDialog = true }) { Icon(Icons.Rounded.Palette, contentDescription = "Theme") }
-                FilledTonalIconButton(colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = GlassFill, contentColor = accentColor), modifier = Modifier.border(1.dp, dynBorder, CircleShape), onClick = { showPalette = true }) { Icon(Icons.Rounded.Search, contentDescription = "Palette") }
-                IconButton(onClick = { vm.clearChat() }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Clear", tint = Color(0xFFB5B5C2)) }
-                if (activeTask?.status == TaskStatus.RUNNING) {
-                    FilledTonalIconButton(onClick = { vm.pauseTask() }) { Icon(Icons.Rounded.Pause, contentDescription = "Pause") }
-                } else if (activeTask?.status == TaskStatus.PAUSED) {
-                    FilledIconButton(onClick = { vm.resumeTask() }) { Icon(Icons.Rounded.PlayArrow, contentDescription = "Resume") }
-                }
-                if (isGenerating || isNavigating) {
-                    FilledIconButton(onClick = { voice.stopSpeaking(); vm.stopNavigation() }, colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.error)) { Icon(Icons.Rounded.Stop, contentDescription = "Stop") }
-                }
-            }
-            }
-            Spacer(Modifier.height(6.dp))
-
-            LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(messages) { msg ->
-                    when (msg.role) {
-                        "You" -> Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = {
-                                (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("D-Cyph3r", msg.text))
-                                android.widget.Toast.makeText(context, "Copied!", android.widget.Toast.LENGTH_SHORT).show()
-                            }, modifier = Modifier.size(26.dp)) { Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = Color(0xFF7A7A88), modifier = Modifier.size(14.dp)) }
-                            IconButton(enabled = !isGenerating && !isNavigating, onClick = { vm.sendMessage(msg.text) }, modifier = Modifier.size(26.dp)) { Icon(Icons.Rounded.Refresh, contentDescription = "Regenerate", tint = accentColor.copy(alpha = 0.85f), modifier = Modifier.size(15.dp)) }
-                            Spacer(Modifier.width(4.dp))
-                            Surface(color = accentColor.copy(alpha = (themeCfg.glassAlpha + 0.06f).coerceAtMost(0.35f)), shape = RoundedCornerShape(dynCorner, dynCorner, 4.dp, dynCorner), border = BorderStroke(1.dp, Brush.linearGradient(listOf(accentColor.copy(alpha = 0.45f), Color(0x18FFFFFF)))), modifier = Modifier.widthIn(max = 260.dp)) {
-                                Text(msg.text, modifier = Modifier.padding(12.dp), color = Color(0xFFF4FFE8), fontSize = androidx.compose.ui.unit.TextUnit(themeCfg.fontSizeSp.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp))
-                            }
-                        }
-                        "Tool" -> Surface(color = Color(0x12FFFFFF), shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Color(0x1EFFFFFF)), modifier = Modifier.fillMaxWidth()) {
-                            Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(14.dp), tint = accentColor)
-                                Text(msg.text, style = MaterialTheme.typography.bodySmall, color = Color(0xFFB5B5C2))
-                            }
-                        }
-                        else -> Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                            Surface(color = dynGlass, shape = RoundedCornerShape(dynCorner, dynCorner, dynCorner, 4.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.widthIn(max = 320.dp)) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text(if (msg.role == "Assistant") voiceCfg.agentName else msg.role, style = MaterialTheme.typography.labelSmall, color = accentColor)
-                                        if (msg.text.isNotBlank()) {
-                                            IconButton(onClick = {
-                                                (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                                                    .setPrimaryClip(android.content.ClipData.newPlainText("D-Cyph3r", msg.text))
-                                                android.widget.Toast.makeText(context, "Copied!", android.widget.Toast.LENGTH_SHORT).show()
-                                            }, modifier = Modifier.size(24.dp)) {
-                                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = Color(0xFF9C9CA8), modifier = Modifier.size(15.dp))
-                                            }
-                                        }
-                                    }
-                                    Spacer(Modifier.height(2.dp))
-                                    SelectionContainer {
-                                        val rich = remember(msg.text) { formatRichText(msg.text) }
-                                        Text(if (msg.text.isBlank() && isGenerating) AnnotatedString("Processing...") else rich, color = if (msg.text.isBlank()) accentColor.copy(alpha = 0.85f) else Color(0xFFF0F0F5), fontSize = androidx.compose.ui.unit.TextUnit(themeCfg.fontSizeSp.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp))
-                                    }
-                                }
-                            }
-                        }
+            val dotColor = when { isListening -> Color(0xFFFFB300); status.startsWith("Ready") -> Color(0xFF4ADE80); else -> Color(0xFFFF5252) }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Surface(onClick = { showModelsDialog = true }, color = ObsidianTheme.Pill, shape = RoundedCornerShape(50), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder)) {
+                    Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor))
+                        Text(if (themeCfg.hideTelemetry) voiceCfg.agentName else "${status.substringBefore(" (")} • $ramTemp", style = ObsidianTheme.Mono, color = Color.White, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 }
+                TextButton(onClick = { showToolbar = !showToolbar }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(if (showToolbar) "▲" else "▼", color = accentColor) }
             }
-
-            Row(modifier = Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            AnimatedVisibility(visible = showToolbar, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 if (dbgWait) { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Button(onClick = { vm.debugStepContinue(true) }) { Text("Step") }; OutlinedButton(onClick = { vm.debugStepContinue(false) }) { Text("Skip") } } }
-                FilledTonalIconButton(colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = GlassFill, contentColor = accentColor), modifier = Modifier.border(1.dp, dynBorder, CircleShape), enabled = !isGenerating && !isNavigating, onClick = { attachPicker.launch(arrayOf("image/*", "application/pdf", "text/*")) }) { Icon(Icons.Rounded.AttachFile, contentDescription = "Attach") }
-                OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.weight(1f), shape = RoundedCornerShape(24.dp), placeholder = { Text("Command, question, or Mic") })
-                FilledTonalIconButton(colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = GlassFill, contentColor = Color.White), modifier = Modifier.border(1.dp, dynBorder, CircleShape), enabled = !isGenerating && !isNavigating, onClick = {
+            GlassyComposerBar(
+                text = input,
+                onTextChange = { input = it },
+                accentColor = accentColor,
+                hint = "Ask ${voiceCfg.agentName} or /command...",
+                isListening = isListening,
+                onAttach = { kbPicker.launch(arrayOf("*/*")) },
+                onMic = {
                     if (isListening) voice.stopListening()
                     else {
                         val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                         if (hasMic) voice.startListening() else micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }
-                }) { Icon(if (isListening) Icons.Rounded.GraphicEq else Icons.Rounded.Mic, contentDescription = "Mic") }
-                FilledIconButton(enabled = !isGenerating && !isNavigating, onClick = { vm.sendMessage(input); input = "" }) { Icon(Icons.Rounded.Send, contentDescription = "Send") }
-            }
-            }
-                }
-            }
+                },
+                onSend = { if (!isGenerating && !isNavigating && input.isNotBlank()) { vm.sendMessage(input); input = "" } }
+            )
             Spacer(Modifier.height(4.dp))
             GlassPillNavBar(activeTab = activeTab, accentColor = accentColor, borderColor = dynBorder, labelMode = themeCfg.navLabelMode, onSelect = { activeTab = it })
         }

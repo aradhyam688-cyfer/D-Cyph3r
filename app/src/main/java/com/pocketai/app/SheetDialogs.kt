@@ -225,3 +225,63 @@ fun ThemeStudioSheet(vm: MainViewModel, themeCfg: ThemeConfig, onDismiss: () -> 
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ParamsSheet(vm: MainViewModel, cfg: ModelConfig, accentColor: Color, onDismiss: () -> Unit) {
+    var preset by remember { mutableStateOf(cfg.preset) }
+    var ctx by remember { mutableStateOf(cfg.contextLength) }
+    var threads by remember { mutableStateOf(cfg.threads) }
+    var maxTok by remember { mutableStateOf(cfg.maxTokens) }
+    var turns by remember { mutableStateOf(cfg.historyTurns) }
+    var temp by remember { mutableStateOf(cfg.temperature) }
+    var topP by remember { mutableStateOf(cfg.topP) }
+    var tpl by remember { mutableStateOf(cfg.chatTemplate) }
+    var autoUnload by remember { mutableStateOf(cfg.autoUnloadOnBg) }
+    var sysP by remember { mutableStateOf(cfg.systemPrompt) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = ObsidianTheme.Card, dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0x55FFFFFF)) }) {
+        Column(modifier = Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Optimization & Parameters", style = MaterialTheme.typography.titleMedium, color = Color.White)
+            Row(modifier = Modifier.fillMaxWidth().background(ObsidianTheme.Pill, RoundedCornerShape(14.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("Ultra-Light", "Balanced", "Max").forEach { pName ->
+                    val sel = preset == pName
+                    Surface(color = if (sel) accentColor else Color.Transparent, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f).clickable {
+                        preset = pName
+                        when (pName) {
+                            "Ultra-Light" -> { ctx = 512; threads = 2; maxTok = 256; turns = 2; autoUnload = true }
+                            "Balanced" -> { ctx = 768; threads = 4; maxTok = 512; turns = 4; autoUnload = false }
+                            "Max" -> { ctx = 1024; threads = 6; maxTok = 512; turns = 6; autoUnload = false }
+                        }
+                    }) { Text(pName, modifier = Modifier.padding(vertical = 7.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = if (sel) Color.Black else Color.White, style = MaterialTheme.typography.labelMedium) }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ParamStepperCard("n_ctx", "$ctx", accentColor, { ctx = (ctx - 128).coerceAtLeast(256) }, { ctx = (ctx + 128).coerceAtMost(4096) }, Modifier.weight(1f))
+                ParamStepperCard("Threads", "$threads", accentColor, { threads = (threads - 1).coerceAtLeast(1) }, { threads = (threads + 1).coerceAtMost(8) }, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ParamStepperCard("Max Tokens", "$maxTok", accentColor, { maxTok = (maxTok - 64).coerceAtLeast(64) }, { maxTok = (maxTok + 64).coerceAtMost(1024) }, Modifier.weight(1f))
+                ParamStepperCard("History", "$turns", accentColor, { turns = (turns - 1).coerceAtLeast(1) }, { turns = (turns + 1).coerceAtMost(12) }, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ParamStepperCard("Temp", "%.1f".format(temp), accentColor, { temp = (temp - 0.1f).coerceAtLeast(0.1f) }, { temp = (temp + 0.1f).coerceAtMost(1.5f) }, Modifier.weight(1f))
+                ParamStepperCard("Top-p", "%.2f".format(topP), accentColor, { topP = (topP - 0.05f).coerceAtLeast(0.1f) }, { topP = (topP + 0.05f).coerceAtMost(1.0f) }, Modifier.weight(1f))
+            }
+            Row(modifier = Modifier.fillMaxWidth().background(ObsidianTheme.Pill, RoundedCornerShape(14.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("AUTO", "CHATML", "LLAMA3", "GEMMA").forEach { tName ->
+                    val sel = tpl == tName
+                    Surface(color = if (sel) accentColor else Color.Transparent, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f).clickable { tpl = tName }) {
+                        Text(tName, modifier = Modifier.padding(vertical = 6.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = if (sel) Color.Black else Color.White, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+            OutlinedTextField(value = sysP, onValueChange = { sysP = it }, label = { Text("Custom System Prompt (optional)") }, maxLines = 3, modifier = Modifier.fillMaxWidth())
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Auto-free RAM in background", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD1D5DB))
+                Switch(checked = autoUnload, onCheckedChange = { autoUnload = it })
+            }
+            Button(onClick = { vm.saveModelConfig(cfg.copy(preset = preset, contextLength = ctx, threads = threads, maxTokens = maxTok, historyTurns = turns, temperature = temp, topP = topP, chatTemplate = tpl, autoUnloadOnBg = autoUnload, systemPrompt = sysP)); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Save Changes") }
+        }
+    }
+}

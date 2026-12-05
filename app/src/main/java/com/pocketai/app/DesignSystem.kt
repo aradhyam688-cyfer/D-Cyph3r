@@ -5,6 +5,9 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -139,6 +142,58 @@ fun HorizonGlowBackground(primary: Color, glowIntensity: Float) {
                 ),
                 radius = w * 0.72f, center = coreCenter
             )
+        }
+    }
+}
+@Composable
+fun GlassyPillButton(selected: Boolean, accentColor: Color, onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    val bg by androidx.compose.animation.animateColorAsState(if (selected) accentColor.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f), label = "gbg")
+    val br = Brush.verticalGradient(if (selected) listOf(accentColor.copy(alpha = 0.72f), accentColor.copy(alpha = 0.20f)) else listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.05f)))
+    Surface(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(50), color = bg, border = BorderStroke(1.dp, br)) {
+        Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp), content = content)
+    }
+}
+
+@Composable
+fun GlassyComposerBar(text: String, onTextChange: (String) -> Unit, accentColor: Color, hint: String, isListening: Boolean, onAttach: () -> Unit, onMic: () -> Unit, onSend: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = Color(0xAA14161D),
+        border = BorderStroke(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.05f))))
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+            androidx.compose.foundation.text.BasicTextField(
+                value = text, onValueChange = onTextChange,
+                textStyle = TextStyle(color = Color.White, fontSize = 15.sp),
+                cursorBrush = SolidColor(accentColor), maxLines = 4, modifier = Modifier.fillMaxWidth(),
+                decorationBox = { inner -> if (text.isEmpty()) Text(hint, color = Color.White.copy(alpha = 0.45f), fontSize = 15.sp); inner() }
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onAttach, modifier = Modifier.size(32.dp)) { Icon(androidx.compose.material.icons.Icons.Rounded.Add, contentDescription = "Attach", tint = Color.White.copy(0.85f)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onMic, modifier = Modifier.size(32.dp)) { Icon(if (isListening) androidx.compose.material.icons.Icons.Rounded.GraphicEq else androidx.compose.material.icons.Icons.Rounded.Mic, contentDescription = "Voice", tint = if (isListening) accentColor else Color.White.copy(0.85f)) }
+                    Surface(onClick = onSend, shape = CircleShape, color = accentColor, modifier = Modifier.size(34.dp)) {
+                        Box(contentAlignment = Alignment.Center) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = Color.Black, modifier = Modifier.size(17.dp)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ParamStepperCard(label: String, valueText: String, accentColor: Color, onMinus: () -> Unit, onPlus: () -> Unit, modifier: Modifier = Modifier) {
+    ObsidianCard(modifier = modifier, radius = 14.dp) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+            Text(valueText, style = ObsidianTheme.Mono.copy(fontWeight = FontWeight.Bold), color = accentColor)
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Surface(onClick = onMinus, shape = CircleShape, color = ObsidianTheme.Pill, modifier = Modifier.size(28.dp)) { Box(contentAlignment = Alignment.Center) { Text("−", color = Color.White) } }
+            Box(modifier = Modifier.weight(1f).padding(horizontal = 8.dp).height(3.dp).background(accentColor.copy(alpha = 0.45f), RoundedCornerShape(2.dp)))
+            Surface(onClick = onPlus, shape = CircleShape, color = ObsidianTheme.Pill, modifier = Modifier.size(28.dp)) { Box(contentAlignment = Alignment.Center) { Text("+", color = Color.White) } }
         }
     }
 }
