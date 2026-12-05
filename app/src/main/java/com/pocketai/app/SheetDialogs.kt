@@ -1,0 +1,219 @@
+package com.pocketai.app
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CloudApiSheet(vm: MainViewModel, cloudCfg: CloudConfig, accentColor: Color, onDismiss: () -> Unit) {
+    val clip = LocalClipboardManager.current
+    var selProv by remember { mutableStateOf(cloudCfg.provider) }
+    var keyText by remember { mutableStateOf(vm.getProviderKey(cloudCfg.provider)) }
+    var modelText by remember { mutableStateOf(vm.getProviderModel(cloudCfg.provider)) }
+    var autoHelp by remember { mutableStateOf(cloudCfg.autoHelp) }
+    var newKey by remember { mutableStateOf("") }
+    var revealIdx by remember { mutableStateOf<Int?>(null) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = ObsidianTheme.Card, dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0x55FFFFFF)) }) {
+        Column(modifier = Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Cloud API Configuration", style = MaterialTheme.typography.titleMedium, color = Color.White)
+            Row(modifier = Modifier.fillMaxWidth().background(ObsidianTheme.Pill, RoundedCornerShape(14.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                CloudProvider.entries.forEach { p ->
+                    val sel = selProv == p
+                    Surface(color = if (sel) accentColor else Color.Transparent, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f).clickable { selProv = p; keyText = vm.getProviderKey(p); modelText = vm.getProviderModel(p); revealIdx = null }) {
+                        Text(p.label, modifier = Modifier.padding(vertical = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = if (sel) Color.Black else Color.White, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+            val keys = CloudHelper.parseKeys(keyText)
+            if (keys.isNotEmpty()) {
+                keys.forEachIndexed { idx, k ->
+                    val shown = if (revealIdx == idx) k else "••••${k.takeLast(4)}"
+                    Surface(color = ObsidianTheme.Pill, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder), modifier = Modifier.fillMaxWidth()) {
+                        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Key ${idx + 1}: $shown", style = ObsidianTheme.Mono, color = Color.White, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            IconButton(onClick = { revealIdx = if (revealIdx == idx) null else idx }) { Icon(Icons.Rounded.Visibility, contentDescription = "Reveal", tint = ObsidianTheme.Muted) }
+                            IconButton(onClick = { clip.setText(AnnotatedString(k)) }) { Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = ObsidianTheme.Muted) }
+                            IconButton(onClick = { keyText = keys.filterIndexed { j, _ -> j != idx }.joinToString(",") }) { Icon(Icons.Rounded.Delete, contentDescription = "Remove", tint = Color(0xFFFF6B6B)) }
+                        }
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(value = newKey, onValueChange = { newKey = it }, label = { Text("+ Add ${selProv.label} key(s)") }, modifier = Modifier.weight(1f), singleLine = true)
+                Button(onClick = { if (newKey.isNotBlank()) { keyText = (keys + CloudHelper.parseKeys(newKey)).distinct().joinToString(","); newKey = "" } }) { Text("Add") }
+            }
+            OutlinedTextField(value = modelText, onValueChange = { modelText = it }, label = { Text("Model ID") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            if (selProv == CloudProvider.GEMINI) {
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-4-hydrogen").forEach { gm ->
+                        FilterChip(selected = modelText == gm, onClick = { modelText = gm }, label = { Text(gm.removePrefix("gemini-")) })
+                    }
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Auto-ask Cloud when struggling", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD1D5DB))
+                Switch(checked = autoHelp, onCheckedChange = { autoHelp = it })
+            }
+            Button(onClick = { vm.saveCloudConfig(selProv, keyText, modelText, autoHelp); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Save Settings") }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CommandPaletteSheet(vm: MainViewModel, accentColor: Color, onDismiss: () -> Unit, onRun: (String) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    val suggestions by vm.autoSuggestions.collectAsState()
+    val items = listOf(
+        Triple("LLM Council", "/council ", "council"),
+        Triple("Deep Web Research", "/research ", "web"),
+        Triple("System Status & Help", "/help", "cmd"),
+        Triple("Summarize Screen PDF", "summarise this pdf", "ocr"),
+        Triple("Call Contact", "call mamma", "voice"),
+        Triple("YouTube Doomscroll", "open yt and doomscroll", "app")
+    ) + suggestions.map { Triple(it, it, "recent") }
+    val filtered = items.distinctBy { it.second }.filter { q.isBlank() || it.first.contains(q, true) || it.second.contains(q, true) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = ObsidianTheme.Card, dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0x55FFFFFF)) }) {
+        Column(modifier = Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Surface(color = ObsidianTheme.Pill, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, accentColor.copy(alpha = 0.65f)), modifier = Modifier.fillMaxWidth()) {
+                Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = accentColor)
+                    androidx.compose.foundation.text.BasicTextField(value = q, onValueChange = { q = it }, singleLine = true, textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White), modifier = Modifier.weight(1f), decorationBox = { inner -> if (q.isEmpty()) Text("Search commands or type...", color = ObsidianTheme.Muted); inner() })
+                    if (q.isNotBlank()) TextButton(onClick = { onRun(q); onDismiss() }, contentPadding = PaddingValues(0.dp)) { Text("Run", color = accentColor) }
+                }
+            }
+            filtered.take(7).forEach { (title, cmd, tag) ->
+                Surface(color = ObsidianTheme.Pill, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder), modifier = Modifier.fillMaxWidth().clickable { onRun(cmd); onDismiss() }) {
+                    Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(title, style = MaterialTheme.typography.bodyMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(cmd, style = ObsidianTheme.Mono, color = ObsidianTheme.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Surface(color = ObsidianTheme.Card, shape = RoundedCornerShape(8.dp)) { Text(tag, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = Color(0xFFD1D5DB)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VoiceWakeSheet(vm: MainViewModel, voice: VoiceController, voiceCfg: VoiceConfig, accentColor: Color, checkOrAskMic: () -> Boolean, onDismiss: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var selVoice by remember { mutableStateOf(voiceCfg.voiceName) }
+    var pitch by remember { mutableStateOf(voiceCfg.pitch) }
+    var rate by remember { mutableStateOf(voiceCfg.rate) }
+    var wake by remember { mutableStateOf(voiceCfg.wakeMode) }
+    var langTag by remember { mutableStateOf(voiceCfg.langTag) }
+    var metallic by remember { mutableStateOf(voiceCfg.metallic) }
+    var useNeural by remember { mutableStateOf(voice.useNeuralVoice) }
+    var neuralId by remember { mutableStateOf(voice.neuralVoiceId) }
+    var dlPct by remember { mutableStateOf<Int?>(null) }
+    var dlDone by remember(neuralId) { mutableStateOf(NeuralVoiceEngine.isDownloaded(ctx, neuralId)) }
+    var vQuery by remember { mutableStateOf("") }
+    val liveVoices = remember { voice.getAvailableVoices() }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = ObsidianTheme.Card, dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0x55FFFFFF)) }) {
+        Column(modifier = Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column { Text("Voice & Wake Word", style = MaterialTheme.typography.titleMedium, color = Color.White); Text("Background \"Ultron\" listener", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted) }
+                Switch(checked = wake, onCheckedChange = { wake = it })
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Pitch", color = Color.White); Text("${"%.2f".format(pitch)}x", style = ObsidianTheme.Mono, color = accentColor) }
+            Slider(value = pitch, onValueChange = { pitch = it }, valueRange = 0.6f..1.4f, colors = SliderDefaults.colors(thumbColor = accentColor, activeTrackColor = accentColor))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Speed", color = Color.White); Text("${"%.2f".format(rate)}x", style = ObsidianTheme.Mono, color = accentColor) }
+            Slider(value = rate, onValueChange = { rate = it }, valueRange = 0.7f..1.4f, colors = SliderDefaults.colors(thumbColor = accentColor, activeTrackColor = accentColor))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("mix" to "Mix", "en-IN" to "EN", "hi-IN" to "HI", "pa-IN" to "PA").forEach { (tag, lbl) -> FilterChip(selected = langTag == tag, onClick = { langTag = tag }, label = { Text(lbl) }) } }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("Metallic Ultron Voice", color = Color(0xFFD1D5DB)); Switch(checked = metallic, onCheckedChange = { metallic = it }) }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("Offline Neural Voice (Sherpa-ONNX)", color = Color(0xFFD1D5DB)); Switch(checked = useNeural, onCheckedChange = { useNeural = it }) }
+            if (useNeural) {
+                NeuralVoiceEngine.voices.take(4).forEach { v ->
+                    val ready = NeuralVoiceEngine.isDownloaded(ctx, v.id)
+                    Surface(color = if (neuralId == v.id) accentColor.copy(alpha = 0.16f) else ObsidianTheme.Pill, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder), modifier = Modifier.fillMaxWidth().clickable { neuralId = v.id }) {
+                        Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(v.label, color = Color.White, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (ready) "● Ready" else "○ Download", style = ObsidianTheme.Mono, color = if (ready) Color(0xFF4ADE80) else ObsidianTheme.Muted)
+                        }
+                    }
+                }
+                OutlinedButton(enabled = dlPct == null, onClick = {
+                    dlPct = 1
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { runCatching { NeuralVoiceEngine.downloadVoice(ctx, neuralId) { p2 -> dlPct = p2 } }; dlDone = NeuralVoiceEngine.isDownloaded(ctx, neuralId); dlPct = null }
+                }, modifier = Modifier.fillMaxWidth()) { Text(if (dlPct != null) "Downloading $dlPct%" else if (dlDone) "Re-download Selected Voice" else "Download Selected Voice") }
+            }
+            if (liveVoices.isNotEmpty()) {
+                OutlinedTextField(value = vQuery, onValueChange = { vQuery = it }, label = { Text("Filter TTS voices (${liveVoices.size})") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    liveVoices.filter { vQuery.isBlank() || it.contains(vQuery, true) }.take(15).forEach { v -> FilterChip(selected = selVoice == v, onClick = { selVoice = v }, label = { Text(v.take(26)) }) }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { voice.setNeuralVoice(useNeural, neuralId, rate); voice.applyVoiceSettings(selVoice, pitch, rate, langTag, metallic); voice.speak("There are no strings on me.") }, modifier = Modifier.weight(1f)) { Text("Test Voice") }
+                Button(onClick = {
+                    voice.setNeuralVoice(useNeural, neuralId, rate); vm.saveVoiceConfig(selVoice, pitch, rate, wake, langTag, metallic); voice.applyVoiceSettings(selVoice, pitch, rate, langTag, metallic)
+                    if (!wake || checkOrAskMic()) voice.setWakeMode(wake)
+                    onDismiss()
+                }, modifier = Modifier.weight(1f)) { Text("Save") }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ThemeStudioSheet(vm: MainViewModel, themeCfg: ThemeConfig, onDismiss: () -> Unit) {
+    var selAccent by remember { mutableStateOf(themeCfg.accentHex) }
+    var selBg by remember { mutableStateOf(themeCfg.bgMode) }
+    var corner by remember { mutableStateOf(themeCfg.cornerRadius) }
+    var glow by remember { mutableStateOf(themeCfg.glowIntensity) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = ObsidianTheme.Card, dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0x55FFFFFF)) }) {
+        Column(modifier = Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("UI & Theme Studio", style = MaterialTheme.typography.titleMedium, color = Color.White)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(Triple("Ember", 0xFFFF3B5CL, 1), Triple("Cyber", 0xFFA6FF3BL, 0), Triple("Arc", 0xFF00E5FFL, 2), Triple("Violet", 0xFFA855F7L, 0)).forEach { (nm, hx, bm) ->
+                    val sel = selAccent == hx && selBg == bm
+                    Surface(color = Color(0xFF0B0B0F), shape = RoundedCornerShape(14.dp), border = BorderStroke(if (sel) 2.dp else 1.dp, if (sel) Color(hx) else Color(0x33FFFFFF)), modifier = Modifier.weight(1f).height(84.dp).clickable { selAccent = hx; selBg = bm }) {
+                        Box(modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(hx).copy(alpha = 0.35f), Color(0xFF0B0B0F)))).padding(8.dp), contentAlignment = Alignment.BottomStart) {
+                            Text(nm, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                        }
+                    }
+                }
+            }
+            Text("Accent Color", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(0xFFA6FF3BL, 0xFF00E5FFL, 0xFFFF3B5CL, 0xFFA855F7L, 0xFFFFB300L, 0xFFE2E8F0L).forEach { hex ->
+                    Box(modifier = Modifier.size(32.dp).clip(CircleShape).background(Color(hex)).border(if (selAccent == hex) 2.dp else 0.dp, Color.White, CircleShape).clickable { selAccent = hex })
+                }
+            }
+            Text("Surface Style", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(0 to "Glass", 1 to "AMOLED", 2 to "Slate").forEach { (id, lbl) -> FilterChip(selected = selBg == id, onClick = { selBg = id }, label = { Text(lbl) }) }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Corner Radius", color = Color.White); Text("${corner}dp", style = ObsidianTheme.Mono, color = Color(selAccent)) }
+            Slider(value = corner.toFloat(), onValueChange = { corner = it.toInt() }, valueRange = 8f..24f)
+            Button(onClick = { vm.saveThemeConfig(themeCfg.copy(accentHex = selAccent, bgMode = selBg, cornerRadius = corner, glowIntensity = glow)); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Apply Theme") }
+        }
+    }
+}
