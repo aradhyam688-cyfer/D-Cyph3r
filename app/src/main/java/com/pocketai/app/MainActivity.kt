@@ -387,52 +387,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
         )
     }
 
-    if (showModelsDialog) {
-        var customUrl by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showModelsDialog = false },
-            title = { Text("Models & Downloads") },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = autoLoadLast, onCheckedChange = { vm.setAutoLoadLast(it) })
-                        Text("Auto-load last model")
-                    }
-                    if (recentModels.isEmpty()) Text("No models loaded yet.")
-                    recentModels.forEach { m ->
-                        OutlinedButton(onClick = { vm.loadModel(m.uri, m.name); showModelsDialog = false }, modifier = Modifier.fillMaxWidth()) { Text(m.name) }
-                    }
-                    Button(onClick = { showModelsDialog = false; picker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Browse New .gguf") }
-                    if (status.startsWith("Ready")) OutlinedButton(onClick = { vm.unloadModel(); showModelsDialog = false }, modifier = Modifier.fillMaxWidth()) { Text("Unload Current Model (Free RAM)") }
-                    OutlinedButton(onClick = { showModelsDialog = false; showParamsDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Model Parameters (n_ctx, Prompt)") }
-                    Spacer(Modifier.height(4.dp))
-                    Text("Download GGUF (HuggingFace)", style = MaterialTheme.typography.labelMedium, color = Color(themeCfg.accentHex))
-                    dlStatus?.let { (lbl, prog) ->
-                        Text(lbl, style = MaterialTheme.typography.bodySmall)
-                        LinearProgressIndicator(progress = { prog }, modifier = Modifier.fillMaxWidth())
-                        TextButton(onClick = { vm.cancelDownload() }) { Text("Cancel Download") }
-                    } ?: run {
-                        listOf(
-                            Triple("Qwen2.5-0.5B (398 MB)", "qwen2.5-0.5b-instruct-q4_k_m.gguf", "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf"),
-                            Triple("Llama-3.2-1B (808 MB)", "Llama-3.2-1B-Instruct-Q4_K_M.gguf", "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf"),
-                            Triple("Qwen2.5-1.5B (986 MB)", "qwen2.5-1.5b-instruct-q4_k_m.gguf", "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf")
-                        ).forEach { (title, fn, url) ->
-                            OutlinedButton(onClick = { vm.downloadModel(fn, url) }, modifier = Modifier.fillMaxWidth()) { Text("Download $title") }
-                        }
-                        OutlinedTextField(value = customUrl, onValueChange = { customUrl = it }, label = { Text("Or paste .gguf URL") }, singleLine = true)
-                        if (customUrl.isNotBlank()) {
-                            Button(onClick = {
-                                val fn = customUrl.substringAfterLast("/").substringBefore("?").ifBlank { "custom.gguf" }
-                                vm.downloadModel(fn, customUrl)
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Download Custom GGUF") }
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { showModelsDialog = false }) { Text("Close") } }
-        )
-    }
+    if (showModelsDialog) ModelsSheet(vm, Color(themeCfg.accentHex), { picker.launch(arrayOf("*/*")) }, { showParamsDialog = true }, { showCloudDialog = true }, { showVisionDialog = true }, { showVoiceDialog = true }) { showModelsDialog = false }
 
     if (showVoiceDialog) VoiceWakeSheet(vm, voice, voiceCfg, Color(themeCfg.accentHex), { val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; if (!ok) micPermLauncher.launch(Manifest.permission.RECORD_AUDIO); ok }) { showVoiceDialog = false }
 
