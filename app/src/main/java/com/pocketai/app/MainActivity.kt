@@ -434,7 +434,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
         )
     }
 
-    if (showVoiceDialog) VoiceWakeSheet(vm, voice, voiceCfg, accentColor, { val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; if (!ok) micPermLauncher.launch(Manifest.permission.RECORD_AUDIO); ok }) { showVoiceDialog = false }
+    if (showVoiceDialog) VoiceWakeSheet(vm, voice, voiceCfg, Color(themeCfg.accentHex), { val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; if (!ok) micPermLauncher.launch(Manifest.permission.RECORD_AUDIO); ok }) { showVoiceDialog = false }
 
     LaunchedEffect(choices) {
         if (choices.isNotEmpty() && voiceEnabled) {
@@ -466,7 +466,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
             }
         )
     }
-    if (showCloudDialog) CloudApiSheet(vm, cloudCfg, accentColor) { showCloudDialog = false }
+    if (showCloudDialog) CloudApiSheet(vm, cloudCfg, Color(themeCfg.accentHex)) { showCloudDialog = false }
 
     LaunchedEffect(choices) {
         if (choices.isNotEmpty() && voiceEnabled) {

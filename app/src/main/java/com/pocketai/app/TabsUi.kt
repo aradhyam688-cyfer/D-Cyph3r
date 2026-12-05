@@ -119,7 +119,7 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
 }
 
 @Composable
-fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
+fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color, onPickKbDoc: () -> Unit = {}, onOpenVision: () -> Unit = {}, onSwitchToChat: () -> Unit = {}) {
     val ctx = LocalContext.current
     val activeProfile by vm.activeProfile.collectAsState()
     val toolToggles by vm.toolToggles.collectAsState()
@@ -138,7 +138,7 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Tools, Projects & Council", style = MaterialTheme.typography.titleLarge, color = Color.White)
         Text("Agent Profiles", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.Muted)
-        vm.availableProfiles.chunked(2).forEach { row ->
+        vm.builtInProfiles.chunked(2).forEach { row ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { p ->
                     val sel = activeProfile == p.name
@@ -176,7 +176,7 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
                 Surface(color = if (isAct) accentColor.copy(alpha = 0.14f) else ObsidianTheme.Pill, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
                     Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${pr.name} (${pr.msgCount})", modifier = Modifier.weight(1f), color = if (isAct) accentColor else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        TextButton(onClick = { vm.switchProject(pr.id) }) { Text(if (isAct) "Active" else "Open", color = accentColor) }
+                        TextButton(onClick = { vm.switchProject(pr.id); onSwitchToChat() }) { Text(if (isAct) "Active" else "Open", color = accentColor) }
                         IconButton(onClick = { vm.deleteProject(pr.id) }) { Icon(Icons.Rounded.Delete, contentDescription = "Del", tint = Color(0xFFFF6B6B)) }
                     }
                 }
@@ -198,7 +198,7 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
             }
         }
         ObsidianCard {
-            Text("Local Knowledge Base (${kbDocs.size})", style = MaterialTheme.typography.titleSmall, color = Color.White)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("Knowledge Base (${kbDocs.size})", style = MaterialTheme.typography.titleSmall, color = Color.White); Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { TextButton(onClick = onPickKbDoc, contentPadding = PaddingValues(0.dp)) { Text("+ Add Doc", color = accentColor) }; TextButton(onClick = onOpenVision, contentPadding = PaddingValues(0.dp)) { Text("Vision", color = Color(0xFF22D3EE)) } } }
             kbDocs.forEach { d -> Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("• $d", modifier = Modifier.weight(1f), color = Color(0xFFD1D5DB), maxLines = 1, overflow = TextOverflow.Ellipsis); TextButton(onClick = { vm.deleteKnowledgeDoc(d) }) { Text("Remove", color = Color(0xFFFF6B6B)) } } }
         }
         ObsidianCard {
