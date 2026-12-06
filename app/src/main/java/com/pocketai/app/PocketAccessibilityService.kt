@@ -194,6 +194,19 @@ class PocketAccessibilityService : AccessibilityService() {
                     setPadding(24, 16, 24, 16)
                 }
                 val ansContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(14, 12, 14, 12) }
+                fun cleanHudMath(t: String): String {
+                            var r = t.replace("$$", "").replace("$", "").replace("---", "")
+                                .replace("### ", "").replace("## ", "").replace("#", "").replace("**", "")
+                                .replace("\\left", "").replace("\\right", "")
+                                .replace("\\{", "{").replace("\\}", "}")
+                                .replace("\\tau", "τ").replace("\\omega", "ω").replace("\\theta", "θ")
+                                .replace("\\pi", "π").replace("\\cdot", "·").replace("\\times", "×").replace("\\div", "÷")
+                                .replace("^{2}", "²").replace("^{3}", "³").replace("^2", "²").replace("^3", "³")
+                                .replace(Regex("\\text\\{([^}]*)\\}"), "$1")
+                                .replace(Regex("\\sqrt\\{([^}]*)\\}"), "√($1)")
+                            repeat(2) { r = r.replace(Regex("\\frac\\{([^}]*)\\}\\{([^}]*)\\}"), "($1)/($2)") }
+                            return r.trim()
+                        }
                 fun renderHudAnswer(raw: String) {
                     ansContainer.removeAllViews()
                     if (raw.isBlank()) {
@@ -243,19 +256,7 @@ class PocketAccessibilityService : AccessibilityService() {
                     if (cb == null) { renderHudAnswer("Open D-Cyph3r once to activate."); return }
                     wrap.visibility = View.GONE
                     Handler(Looper.getMainLooper()).postDelayed({
-                        fun cleanHudMath(t: String): String {
-                            var r = t.replace("$$", "").replace("$", "").replace("---", "")
-                                .replace("### ", "").replace("## ", "").replace("#", "").replace("**", "")
-                                .replace("\\left", "").replace("\\right", "")
-                                .replace("\\{", "{").replace("\\}", "}")
-                                .replace("\\tau", "τ").replace("\\omega", "ω").replace("\\theta", "θ")
-                                .replace("\\pi", "π").replace("\\cdot", "·").replace("\\times", "×").replace("\\div", "÷")
-                                .replace("^{2}", "²").replace("^{3}", "³").replace("^2", "²").replace("^3", "³")
-                                .replace(Regex("\\text\\{([^}]*)\\}"), "$1")
-                                .replace(Regex("\\sqrt\\{([^}]*)\\}"), "√($1)")
-                            repeat(2) { r = r.replace(Regex("\\frac\\{([^}]*)\\}\\{([^}]*)\\}"), "($1)/($2)") }
-                            return r.trim()
-                        }
+                        
                         cb.invoke(q) { res ->
                             Handler(Looper.getMainLooper()).post { wrap.visibility = View.VISIBLE; lastHudAnswer = res; renderHudAnswer(res) }
                         }
