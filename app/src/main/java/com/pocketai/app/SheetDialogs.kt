@@ -29,6 +29,7 @@ fun CloudApiSheet(vm: MainViewModel, cloudCfg: CloudConfig, accentColor: Color, 
     var keyText by remember { mutableStateOf(vm.getProviderKey(cloudCfg.provider)) }
     var modelText by remember { mutableStateOf(vm.getProviderModel(cloudCfg.provider)) }
     var autoHelp by remember { mutableStateOf(cloudCfg.autoHelp) }
+    val offlineOnly by vm.offlineOnly.collectAsState()
     var newKey by remember { mutableStateOf("") }
     var revealIdx by remember { mutableStateOf<Int?>(null) }
 
@@ -72,6 +73,10 @@ fun CloudApiSheet(vm: MainViewModel, cloudCfg: CloudConfig, accentColor: Color, 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Auto-ask Cloud when struggling", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD1D5DB))
                 Switch(checked = autoHelp, onCheckedChange = { autoHelp = it })
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Strict Offline Mode (block all Cloud/Web)", style = MaterialTheme.typography.bodySmall, color = Color(0xFFFF6B6B))
+                NeonToggle(offlineOnly, Color(0xFFEF4444)) { vm.toggleOfflineOnly() }
             }
             Button(onClick = { vm.saveCloudConfig(selProv, keyText, modelText, autoHelp); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Save Settings") }
         }
