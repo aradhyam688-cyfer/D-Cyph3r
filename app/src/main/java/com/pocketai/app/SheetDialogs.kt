@@ -85,6 +85,8 @@ fun CommandPaletteSheet(vm: MainViewModel, accentColor: Color, onDismiss: () -> 
     val suggestions by vm.autoSuggestions.collectAsState()
     val items = listOf(
         Triple("LLM Council", "/council ", "council"),
+        Triple("Saved Macros", "/macro", "macro"),
+        Triple("Ask Cloud AI", "/cloud ", "cloud"),
         Triple("Deep Web Research", "/research ", "web"),
         Triple("System Status & Help", "/help", "cmd"),
         Triple("Summarize Screen PDF", "summarise this pdf", "ocr"),

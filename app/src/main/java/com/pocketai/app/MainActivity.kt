@@ -414,7 +414,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
         )
     }
 
-    if (showPalette) CommandPaletteDialog(vm, onDismiss = { showPalette = false }, onRun = { vm.sendMessage(it) })
+    if (showPalette) CommandPaletteSheet(vm, accentColor, onDismiss = { showPalette = false }, onRun = { vm.sendMessage(it) })
     if (showVisionDialog) VisionDialog(vm, onPickVisionModel = { vlmPicker.launch(arrayOf("*/*")) }, onPickMmproj = { mmprojPicker.launch(arrayOf("*/*")) }, onDismiss = { showVisionDialog = false })
     if (showThemeDialog) ThemeStudioSheet(vm, themeCfg) { showThemeDialog = false }
 
