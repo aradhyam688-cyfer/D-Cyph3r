@@ -706,7 +706,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (cfgF.provider == CloudProvider.GEMINI && cfgF.apiKey.isNotBlank() && !_offlineOnly.value && isOnline()) {
                 for (turn in 0 until 3) {
                     val b64 = svc.captureScreenJpegBase64() ?: break
-                    val ans = CloudHelper.askGeminiMedia(cfgF.apiKey, cfgF.model, "Answer '$query' accurately based on this document/screen image. If text is Hindi/Devanagari, read it accurately and reply in clear Hinglish or English. If the requested question/section is NOT on this page, reply ONLY with SCROLL_DOWN or SCROLL_UP based on whether it is further down or earlier up.", "image/jpeg", b64)
+                    val ans = CloudHelper.askGeminiMedia(cfgF.apiKey, cfgF.model, "Answer '$query' accurately based on this document/screen image. Write math in plain readable Unicode (use ², ³, √, ×, ÷, π, τ, a/b) and NEVER use LaTeX ($, \\frac, \\left, \\text). If text is Hindi/Devanagari, read it accurately and reply in clear Hinglish or English. If the requested question/section is NOT on this page, reply ONLY with SCROLL_DOWN or SCROLL_UP based on whether it is further down or earlier up.", "image/jpeg", b64)
                     val tr = ans.trim().uppercase()
                     if (tr == "SCROLL_DOWN" || tr == "SCROLL_UP") {
                         svc.scroll(if (tr == "SCROLL_UP") "up" else "down"); svc.waitForScreenSettle(1400L)
