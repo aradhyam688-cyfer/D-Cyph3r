@@ -1176,7 +1176,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 lower == "back" || lower == "go back" -> steps.add(PlannedStep(TaskAction.BACK))
                 lower.startsWith("tap ") || lower.startsWith("click ") || lower.startsWith("select ") -> {
                     val target = c.replaceFirst(Regex("""(?i)^(?:tap|click|select)\s+(?:on\s+)?(?:the\s+)?"""), "").trim()
-                    val ord = when { Regex("""(?i)\b(first|1st)\b""").containsMatchIn(target) -> "1"; Regex("""(?i)\b(second|2nd)\b""").containsMatchIn(target) -> "2"; Regex("""(?i)\b(third|3rd)\b""").containsMatchIn(target) -> "3"; else -> null }
+                    val ord = listOf(
+                        "1" to Regex("""(?i)\b(first|1st)\b"""), "2" to Regex("""(?i)\b(second|2nd)\b"""),
+                        "3" to Regex("""(?i)\b(third|3rd)\b"""), "4" to Regex("""(?i)\b(fourth|4th)\b"""),
+                        "5" to Regex("""(?i)\b(fifth|5th)\b"""), "6" to Regex("""(?i)\b(sixth|6th)\b"""),
+                        "7" to Regex("""(?i)\b(seventh|7th)\b"""), "8" to Regex("""(?i)\b(eighth|8th)\b"""),
+                        "9" to Regex("""(?i)\b(ninth|9th)\b"""), "10" to Regex("""(?i)\b(tenth|10th)\b""")
+                    ).firstOrNull { (_, rx) -> rx.containsMatchIn(target) }?.first
                     if (ord != null) steps.add(PlannedStep(TaskAction.TAP_ORDINAL, target = ord))
                     else if (target.isNotEmpty()) steps.add(PlannedStep(TaskAction.TAP_TARGET, target = target))
                 }
