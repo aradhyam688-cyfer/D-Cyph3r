@@ -126,7 +126,7 @@ class VoiceController(
                         override fun onError(error: Int) {
                             WakeWordService.isPaused = false; onListeningChanged(false)
                             // WakeWordService owns continuous wake listening
-                            else onError("Voice input error ($error)")
+                            if (!wakeMode) onError("Voice input error ($error)")
                         }
                         override fun onResults(results: Bundle?) {
                             WakeWordService.isPaused = false; onListeningChanged(false)
