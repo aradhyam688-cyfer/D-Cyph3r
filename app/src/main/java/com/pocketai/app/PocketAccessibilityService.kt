@@ -199,7 +199,7 @@ class PocketAccessibilityService : AccessibilityService() {
                     if (cb == null) { ansView.text = "Open D-Cyph3r once to activate."; return }
                     wrap.visibility = View.GONE
                     Handler(Looper.getMainLooper()).postDelayed({
-                        private fun cleanHudMath(t: String): String = t
+                        fun cleanHudMath(t: String): String = t
                             .replace("$$", "").replace("### ", "").replace("## ", "").replace("**", "")
                             .replace("\\tau", "τ").replace("\\omega", "ω").replace("\\theta", "θ")
                             .replace("\\pi", "π").replace("\\cdot", "·").replace("\\times", "×")
