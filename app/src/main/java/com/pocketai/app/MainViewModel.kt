@@ -1400,7 +1400,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else viewModelScope.launch(Dispatchers.IO) { appendMessage("Tool", svc.toggleQuickSetting(target)) }
             return
         }
-        Regex("""(?i)^(?:/quiz\s+(.+)|(?:generate|make|create|give|take|start|do)?\s*(?:me\s+)?(?:a\s+)?(?:\d{1,2}\s*(?:-\s*)?(?:questions?|mcqs?|qs?)\s+)?quiz(?:\s+(?:me|us))?(?:\s+(?:on|about|for)\s+(.+))?|(.+?)\s+quiz)$""").find(trimmed)?.let { qm ->
+        Regex("""(?i)^(?:/quiz\s+(.+)|.*\bquiz\b(?:\s+(?:me|us))?(?:\s+(?:on|about|for))?\s*(.*))$""").find(trimmed)?.takeIf { !trimmed.contains("quiz history", true) && !trimmed.startsWith("what is ", true) }?.let { qm ->
             val topic = listOf(qm.groupValues[1], qm.groupValues[2], qm.groupValues[3]).firstOrNull { it.isNotBlank() }?.trim() ?: "General Knowledge"
             appendMessage("You", trimmed)
             val cfg = _cloudConfig.value
@@ -1481,12 +1481,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         val q = Regex("(?im)^(?:Q\\s*:|\\d+[.)])\\s*(.+)$").find(blk)?.groupValues?.get(1)?.replace("**", "")?.trim() ?: continue
                         val a = Regex("(?im)^\\s*A[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
                         val b = Regex("(?im)^\\s*B[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
-                        val c = Regex("(?im)^\\s*C[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
-                        val d = Regex("(?im)^\\s*D[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
-                        val exp = Regex("(?im)^\\s*EXP\\s*[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim().orEmpty()
-                        val ansL = Regex("(?im)^\\s*ANS\\s*[:.)]\\s*([A-D])").find(blk)?.groupValues?.get(1)?.uppercase()?.firstOrNull()
-                        val ansIdx = if (ansL != null) (ansL - 'A').coerceIn(0, 3) else listOf(a, b, c, d).indexOfFirst { exp.contains(it, true) }.coerceAtLeast(0)
-                        arr.put(org.json.JSONObject().put("q", q).put("opts", org.json.JSONArray(listOf(a, b, c, d))).put("ans", ansIdx).put("exp", exp))
+                        val c = Regex("(?im)^\\s*C[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim()
+                        val d = Regex("(?im)^\\s*D[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim()
+                        val optsList = listOfNotNull(a, b, c, d)
+                        val exp = Regex("(?im)^\\s*(?:EXP|Incorrect|Explanation)\\s*[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim()
+                            ?: Regex("(?im)Correct\\s*Answer\\s*[:.)]?\\s*[A-D][.):]?\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim().orEmpty()
+                        val ansL = Regex("(?im)^\\s*(?:ANS|Correct\\s*Answer)\\s*[:.)]?\\s*([A-D])").find(blk)?.groupValues?.get(1)?.uppercase()?.firstOrNull()
+                        val ansIdx = if (ansL != null) (ansL - 'A').coerceIn(0, optsList.lastIndex) else optsList.indexOfFirst { exp.contains(it, true) }.coerceAtLeast(0)
+                        arr.put(org.json.JSONObject().put("q", q).put("opts", org.json.JSONArray(optsList)).put("ans", ansIdx).put("exp", exp))
                     }
                     if (arr.length() > 0) { jsonMatch = arr.toString(); valid = true }
                 }
