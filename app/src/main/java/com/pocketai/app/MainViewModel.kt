@@ -1409,6 +1409,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             return
         }
+        Regex("""(?i)^(?:/quiz\s+(.+)|(?:generate|make|create)\s+(?:me\s+)?(?:a\s+)?quiz(?:\s+(?:on|about|for)\s+(.+))?)$""").find(trimmed)?.let { qm ->
+            val topic = (qm.groupValues[1].ifBlank { qm.groupValues[2] }).ifBlank { "General Knowledge" }.trim()
+            appendMessage("You", trimmed)
+            val cfg = _cloudConfig.value
+            val useCloud = cfg.apiKey.isNotBlank() && !_offlineOnly.value && isOnline()
+            val role = if (useCloud) "Cloud (${cfg.provider.label})" else "Assistant"
+            _messages.value = _messages.value + ChatMessage(role, "[QUIZ_LOADING]")
+            _isGenerating.value = true
+            viewModelScope.launch(Dispatchers.IO) {
+                val qPrompt = "Create a 5-question multiple-choice quiz on '$topic'. Output ONLY a valid JSON array of 5 objects with keys: q (string), opts (array of 4 short strings), ans (integer 0..3), exp (1 short sentence). No markdown fences."
+                var raw = ""
+                if (useCloud) {
+                    raw = runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, qPrompt) }.getOrDefault("")
+                } else if (isLoaded) {
+                    suppressMainLlmCollector = true
+                    runCatching { llamaHelper.stopPrediction(); delay(250L) }
+                    val buf = StringBuilder(); val doneSig = kotlinx.coroutines.CompletableDeferred<Unit>()
+                    val j = launch { _llmFlow.collect { ev -> when (ev) { is LlamaHelper.LLMEvent.Ongoing -> buf.append(ev.word); is LlamaHelper.LLMEvent.Done, is LlamaHelper.LLMEvent.Error -> doneSig.complete(Unit); else -> {} } } }
+                    runCatching { llamaHelper.predict("<|im_start|>user\n$qPrompt<|im_end|>\n<|im_start|>assistant\n"); kotlinx.coroutines.withTimeoutOrNull(45000L) { doneSig.await() } }
+                    j.cancel(); suppressMainLlmCollector = false; raw = buf.toString()
+                }
+                val jsonMatch = Regex("\\[[\\s\\S]*\\]").find(raw)?.value.orEmpty()
+                val valid = runCatching { org.json.JSONArray(jsonMatch).length() > 0 }.getOrDefault(false)
+                val finalTxt = if (valid) "Here is a 5-question quiz on **$topic**:\n[QUIZ_DATA]$jsonMatch[/QUIZ_DATA]" else raw.ifBlank { "Load a model or add an API key to generate quizzes." }
+                val list = _messages.value.toMutableList()
+                val idx = list.indexOfLast { it.text == "[QUIZ_LOADING]" }
+                if (idx >= 0) { list[idx] = ChatMessage(role, finalTxt); _messages.value = list; messageDao.insert(MessageEntity(role = role, text = finalTxt)) }
+                else appendMessage(role, finalTxt)
+                _isGenerating.value = false
+            }
+            return
+        }
         if (trimmed.equals("/macro", true) || trimmed.startsWith("/macro ", true)) {
             appendMessage("You", trimmed)
             val arg = trimmed.drop(6).trim(); val map = loadMacros()
