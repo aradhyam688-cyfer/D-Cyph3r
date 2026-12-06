@@ -317,6 +317,14 @@ fun AuroraShimmerCard(accentColor: Color, label: String = "", height: Dp = 116.d
     }
 }
 
+private fun cleanQuizMath(t: String): String = t
+    .replace("**", "").replace("$", "")
+    .replace("^2", "²").replace("^3", "³")
+    .replace(" * ", " · ")
+    .replace(Regex("(?i)\\bomega\\b"), "ω").replace(Regex("(?i)\\balpha\\b"), "α")
+    .replace(Regex("(?i)\\btau\\b"), "τ").replace(Regex("(?i)\\btheta\\b"), "θ")
+    .replace(Regex("(?i)\\bpi\\b"), "π").trim()
+
 @Composable
 fun InteractiveQuizCard(rawText: String, accentColor: Color) {
     if (rawText.trim() == "[QUIZ_LOADING]") {
@@ -375,7 +383,7 @@ fun InteractiveQuizCard(rawText: String, accentColor: Color) {
                         Box(modifier = Modifier.size(24.dp).background(badgeCol.copy(alpha = 0.20f), CircleShape).border(1.dp, badgeCol.copy(alpha = 0.6f), CircleShape), contentAlignment = Alignment.Center) {
                             Text("${'A' + oi}", style = ObsidianTheme.Mono.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold), color = badgeCol)
                         }
-                        Text(opt, style = MaterialTheme.typography.bodySmall, color = ObsidianTheme.TextPrimary, modifier = Modifier.weight(1f))
+                        Text(cleanQuizMath(opt), style = MaterialTheme.typography.bodySmall, color = ObsidianTheme.TextPrimary, modifier = Modifier.weight(1f))
                     }
                 }
             }
