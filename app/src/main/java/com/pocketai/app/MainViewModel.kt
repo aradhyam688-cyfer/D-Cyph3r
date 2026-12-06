@@ -1450,9 +1450,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     runCatching { llamaHelper.predict("<|im_start|>user\n$qPrompt<|im_end|>\n<|im_start|>assistant\n"); kotlinx.coroutines.withTimeoutOrNull(45000L) { doneSig.await() } }
                     j.cancel(); suppressMainLlmCollector = false; raw = buf.toString()
                 }
-                val jsonMatch = Regex("\\[[\\s\\S]*\\]").find(raw)?.value.orEmpty()
-                val valid = runCatching { org.json.JSONArray(jsonMatch).length() > 0 }.getOrDefault(false)
-                val finalTxt = if (valid) "Here is a 5-question quiz on **$topic**:\n[QUIZ_DATA]$jsonMatch[/QUIZ_DATA]" else raw.ifBlank { "Load a model or add an API key to generate quizzes." }
+                var jsonMatch = Regex("\\[[\\s\\S]*\\]").find(raw)?.value.orEmpty()
+                var valid = runCatching { org.json.JSONArray(jsonMatch).length() > 0 }.getOrDefault(false)
+                if (!valid && raw.contains("Q:", true)) {
+                    val arr = org.json.JSONArray()
+                    for (blk in raw.split(Regex("(?im)^(?=Q\\s*:)"))) {
+                        val q = Regex("(?im)^Q\\s*:\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
+                        val a = Regex("(?im)^A[):.]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
+                        val b = Regex("(?im)^B[):.]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
+                        val c = Regex("(?im)^C[):.]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
+                        val d = Regex("(?im)^D[):.]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
+                        val ansL = Regex("(?im)^ANS\\s*:\\s*([A-D])").find(blk)?.groupValues?.get(1)?.uppercase()?.firstOrNull() ?: 'A'
+                        val exp = Regex("(?im)^EXP\\s*:\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim().orEmpty()
+                        arr.put(org.json.JSONObject().put("q", q).put("opts", org.json.JSONArray(listOf(a, b, c, d))).put("ans", (ansL - 'A').coerceIn(0, 3)).put("exp", exp))
+                    }
+                    if (arr.length() > 0) { jsonMatch = arr.toString(); valid = true }
+                }
+                val finalTxt = if (valid) "Here is a quiz on **$topic**:\n[QUIZ_DATA]$jsonMatch[/QUIZ_DATA]" else raw.ifBlank { "Load a model or add an API key to generate quizzes." }
                 val list = _messages.value.toMutableList()
                 val idx = list.indexOfLast { it.text == "[QUIZ_LOADING]" }
                 if (idx >= 0) { list[idx] = ChatMessage(role, finalTxt); _messages.value = list; messageDao.insert(MessageEntity(role = role, text = finalTxt)) }
