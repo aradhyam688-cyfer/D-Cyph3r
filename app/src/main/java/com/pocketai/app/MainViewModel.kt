@@ -300,7 +300,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     is LlamaHelper.LLMEvent.Ongoing -> {
                         synchronized(tokenBuf) { tokenBuf.append(event.word) }
                         val now = System.currentTimeMillis()
-                        if (now - lastUiTokenMs >= 65L) {
+                        if (now - lastUiTokenMs >= 180L) {
                             lastUiTokenMs = now
                             val chunk = synchronized(tokenBuf) { val t = tokenBuf.toString(); tokenBuf.setLength(0); t }
                             if (chunk.isNotEmpty()) {
@@ -473,7 +473,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val buf = StringBuilder()
             val doneSig = kotlinx.coroutines.CompletableDeferred<Unit>()
             val j = viewModelScope.launch { _llmFlow.collect { ev -> when (ev) { is LlamaHelper.LLMEvent.Ongoing -> buf.append(ev.word); is LlamaHelper.LLMEvent.Done, is LlamaHelper.LLMEvent.Error -> doneSig.complete(Unit); else -> {} } } }
-            runCatching { llamaHelper.stopPrediction(); delay(150L); llamaHelper.predict("<|im_start|>user\n$prompt<|im_end|>\n<|im_start|>assistant\n"); kotlinx.coroutines.withTimeoutOrNull(35000L) { doneSig.await() } }
+            runCatching { llamaHelper.stopPrediction(); delay(150L); runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }; llamaHelper.predict("<|im_start|>user\n$prompt<|im_end|>\n<|im_start|>assistant\n"); kotlinx.coroutines.withTimeoutOrNull(35000L) { doneSig.await() } }
             j.cancel()
             buf.toString().trim()
         }
@@ -767,7 +767,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 runCatching {
                     val fPrompt = if (lastModelName.lowercase().contains("llama")) "<|begin_of_text|><|start_header_id|>user<|end_header_id|>\n\n$prompt<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n" else "<|im_start|>user\n$prompt<|im_end|>\n<|im_start|>assistant\n"
-                    llamaHelper.predict(fPrompt)
+                    runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }; llamaHelper.predict(fPrompt)
                     kotlinx.coroutines.withTimeoutOrNull(65000L) { doneSig.await() }
                 }
                 j.cancel(); suppressMainLlmCollector = false
@@ -895,7 +895,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 runCatching {
-                    llamaHelper.predict(NeuralPlanner.buildStage1Prompt(raw, tpl))
+                    runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }; llamaHelper.predict(NeuralPlanner.buildStage1Prompt(raw, tpl))
                     kotlinx.coroutines.withTimeoutOrNull(18000L) { done.await() }
                     llamaHelper.stopPrediction(); delay(200L)
                 }
@@ -938,7 +938,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             val buf = StringBuilder(); val done = kotlinx.coroutines.CompletableDeferred<Unit>()
                             val job = launch { _llmFlow.collect { ev -> when (ev) { is LlamaHelper.LLMEvent.Ongoing -> buf.append(ev.word); is LlamaHelper.LLMEvent.Done, is LlamaHelper.LLMEvent.Error -> done.complete(Unit); else -> {} } } }
                             val p = "<|im_start|>user\nPart ${idx + 1}/${chunks.size}: List key facts, dates, and numbers in 2-3 short bullets:\n$ch<|im_end|>\n<|im_start|>assistant\n"
-                            runCatching { llamaHelper.predict(p); kotlinx.coroutines.withTimeoutOrNull(45000L) { done.await() } }
+                            runCatching { runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }; llamaHelper.predict(p); kotlinx.coroutines.withTimeoutOrNull(45000L) { done.await() } }
                             job.cancel()
                             if (buf.isNotBlank()) partials.add(buf.toString().trim())
                         }
@@ -1400,7 +1400,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     runCatching { llamaHelper.stopPrediction(); delay(250L) }
                     val buf = StringBuilder(); val doneSig = kotlinx.coroutines.CompletableDeferred<Unit>()
                     val j = launch { _llmFlow.collect { ev -> when (ev) { is LlamaHelper.LLMEvent.Ongoing -> buf.append(ev.word); is LlamaHelper.LLMEvent.Done, is LlamaHelper.LLMEvent.Error -> doneSig.complete(Unit); else -> {} } } }
-                    runCatching { llamaHelper.predict("<|im_start|>user\n$qPrompt<|im_end|>\n<|im_start|>assistant\n"); kotlinx.coroutines.withTimeoutOrNull(45000L) { doneSig.await() } }
+                    runCatching { runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }; llamaHelper.predict("<|im_start|>user\n$qPrompt<|im_end|>\n<|im_start|>assistant\n"); kotlinx.coroutines.withTimeoutOrNull(45000L) { doneSig.await() } }
                     j.cancel(); suppressMainLlmCollector = false; raw = buf.toString()
                 }
                 var jsonMatch = Regex("\\[[\\s\\S]*\\]").find(raw)?.value.orEmpty()
@@ -1447,22 +1447,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     runCatching { llamaHelper.stopPrediction(); delay(250L) }
                     val buf = StringBuilder(); val doneSig = kotlinx.coroutines.CompletableDeferred<Unit>()
                     val j = launch { _llmFlow.collect { ev -> when (ev) { is LlamaHelper.LLMEvent.Ongoing -> buf.append(ev.word); is LlamaHelper.LLMEvent.Done, is LlamaHelper.LLMEvent.Error -> doneSig.complete(Unit); else -> {} } } }
-                    runCatching { llamaHelper.predict("<|im_start|>user\n$qPrompt<|im_end|>\n<|im_start|>assistant\n"); kotlinx.coroutines.withTimeoutOrNull(45000L) { doneSig.await() } }
+                    runCatching { runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }; llamaHelper.predict("<|im_start|>user\n$qPrompt<|im_end|>\n<|im_start|>assistant\n"); kotlinx.coroutines.withTimeoutOrNull(45000L) { doneSig.await() } }
                     j.cancel(); suppressMainLlmCollector = false; raw = buf.toString()
                 }
                 var jsonMatch = Regex("\\[[\\s\\S]*\\]").find(raw)?.value.orEmpty()
                 var valid = runCatching { org.json.JSONArray(jsonMatch).length() > 0 }.getOrDefault(false)
-                if (!valid && raw.contains("Q:", true)) {
+                if (!valid && (raw.contains("Q:", true) || Regex("(?m)^\\s*1\\.").containsMatchIn(raw))) {
                     val arr = org.json.JSONArray()
-                    for (blk in raw.split(Regex("(?im)^(?=Q\\s*:)"))) {
-                        val q = Regex("(?im)^Q\\s*:\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
-                        val a = Regex("(?im)^A[):.]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
-                        val b = Regex("(?im)^B[):.]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
-                        val c = Regex("(?im)^C[):.]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
-                        val d = Regex("(?im)^D[):.]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
-                        val ansL = Regex("(?im)^ANS\\s*:\\s*([A-D])").find(blk)?.groupValues?.get(1)?.uppercase()?.firstOrNull() ?: 'A'
-                        val exp = Regex("(?im)^EXP\\s*:\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim().orEmpty()
-                        arr.put(org.json.JSONObject().put("q", q).put("opts", org.json.JSONArray(listOf(a, b, c, d))).put("ans", (ansL - 'A').coerceIn(0, 3)).put("exp", exp))
+                    for (blk in raw.split(Regex("(?im)^(?=(?:Q\\s*:|\\d+[.)]\\s+))"))) {
+                        val q = Regex("(?im)^(?:Q\\s*:|\\d+[.)])\\s*(.+)$").find(blk)?.groupValues?.get(1)?.replace("**", "")?.trim() ?: continue
+                        val a = Regex("(?im)^\\s*A[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
+                        val b = Regex("(?im)^\\s*B[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
+                        val c = Regex("(?im)^\\s*C[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
+                        val d = Regex("(?im)^\\s*D[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
+                        val exp = Regex("(?im)^\\s*EXP\\s*[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim().orEmpty()
+                        val ansL = Regex("(?im)^\\s*ANS\\s*[:.)]\\s*([A-D])").find(blk)?.groupValues?.get(1)?.uppercase()?.firstOrNull()
+                        val ansIdx = if (ansL != null) (ansL - 'A').coerceIn(0, 3) else listOf(a, b, c, d).indexOfFirst { exp.contains(it, true) }.coerceAtLeast(0)
+                        arr.put(org.json.JSONObject().put("q", q).put("opts", org.json.JSONArray(listOf(a, b, c, d))).put("ans", ansIdx).put("exp", exp))
                     }
                     if (arr.length() > 0) { jsonMatch = arr.toString(); valid = true }
                 }
@@ -1677,7 +1678,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             if (!ran) {
                                 ran = true; isLoaded = true; _isGenerating.value = true
                                 appendMessage("Assistant", "") { id -> currentAssistantMsgId = id }
-                                llamaHelper.predict(prompt = userPrompt, imagePath = Uri.fromFile(imgFile).toString())
+                                runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }; llamaHelper.predict(prompt = userPrompt, imagePath = Uri.fromFile(imgFile).toString())
                             }
                         }
                     }.onFailure { appendMessage("Tool", "Vision error: ${it.message}") }
@@ -1724,7 +1725,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val job = launch { _llmFlow.collect { if (it is LlamaHelper.LLMEvent.Ongoing) toks++ } }
             _isGenerating.value = true
             appendMessage("Assistant", "") { id -> currentAssistantMsgId = id }
-            runCatching { llamaHelper.predict("<|im_start|>user\nList 5 uses of AI in 2 sentences.<|im_end|>\n<|im_start|>assistant\n") }
+            runCatching { runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }; llamaHelper.predict("<|im_start|>user\nList 5 uses of AI in 2 sentences.<|im_end|>\n<|im_start|>assistant\n") }
             while (_isGenerating.value) delay(100L)
             job.cancel()
             val dt = (System.currentTimeMillis() - t0).coerceAtLeast(1L)
@@ -2496,7 +2497,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         lastSentPrompt = sb.toString(); genStartMs = System.currentTimeMillis()
         while (isModelLoading) delay(200L)
-        llmMutex.withLock { System.gc(); runCatching { llamaHelper.stopPrediction(); delay(350L); llamaHelper.predict(lastSentPrompt) }.onFailure { _isGenerating.value = false; _isNavigating.value = false } }.onFailure { _isGenerating.value = false; _isNavigating.value = false }
+        llmMutex.withLock { System.gc(); runCatching { llamaHelper.stopPrediction(); delay(350L); runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }; llamaHelper.predict(lastSentPrompt) }.onFailure { _isGenerating.value = false; _isNavigating.value = false } }.onFailure { _isGenerating.value = false; _isNavigating.value = false }
         }
     }
 }
