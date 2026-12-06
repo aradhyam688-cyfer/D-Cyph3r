@@ -21,6 +21,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -237,5 +241,77 @@ fun ParamStepperCard(label: String, valueText: String, accentColor: Color, onMin
             Box(modifier = Modifier.weight(1f).padding(horizontal = 8.dp).height(3.dp).background(accentColor.copy(alpha = 0.45f), RoundedCornerShape(2.dp)))
             Surface(onClick = onPlus, shape = CircleShape, color = ObsidianTheme.Pill, modifier = Modifier.size(28.dp)) { Box(contentAlignment = Alignment.Center) { Text("+", color = Color.White) } }
         }
+    }
+}
+
+@Composable
+fun FormattedMessageView(rawText: String, accentColor: Color, fontSizeSp: Int) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val fenceRe = remember { Regex("```([a-zA-Z0-9_+.-]*)\\s*\\n([\\s\\S]*?)```") }
+    val matches = remember(rawText) { fenceRe.findAll(rawText).toList() }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        var cursor = 0
+        for (m in matches) {
+            val prose = rawText.substring(cursor, m.range.first).trim()
+            if (prose.isNotBlank()) RichProseBlock(prose, accentColor, fontSizeSp)
+            val lang = m.groupValues[1].ifBlank { "code" }
+            val code = m.groupValues[2].trimEnd()
+            Surface(color = ObsidianTheme.Bg, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder), modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    Row(modifier = Modifier.fillMaxWidth().background(ObsidianTheme.Pill).padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(lang, style = ObsidianTheme.Mono.copy(fontSize = 11.sp), color = accentColor)
+                        TextButton(onClick = {
+                            (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                                .setPrimaryClip(android.content.ClipData.newPlainText("D-Cyph3r Code", code))
+                            android.widget.Toast.makeText(ctx, "Code copied!", android.widget.Toast.LENGTH_SHORT).show()
+                        }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(24.dp)) {
+                            Text("Copy", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                        }
+                    }
+                    SelectionContainer {
+                        Text(code, style = ObsidianTheme.Mono.copy(fontSize = 12.sp), color = Color(0xFFE2E8F0), modifier = Modifier.horizontalScroll(rememberScrollState()).padding(10.dp))
+                    }
+                }
+            }
+            cursor = m.range.last + 1
+        }
+        val tail = rawText.substring(cursor).trim()
+        if (tail.isNotBlank()) RichProseBlock(tail, accentColor, fontSizeSp)
+    }
+}
+
+@Composable
+private fun RichProseBlock(text: String, accentColor: Color, fontSizeSp: Int) {
+    val styled = remember(text, accentColor) {
+        buildAnnotatedString {
+            val lines = text.lines()
+            lines.forEachIndexed { li, rawLine ->
+                val line = when {
+                    rawLine.startsWith("### ") -> rawLine.drop(4)
+                    rawLine.startsWith("## ") -> rawLine.drop(3)
+                    rawLine.startsWith("# ") -> rawLine.drop(2)
+                    rawLine.startsWith("- ") || rawLine.startsWith("* ") -> "• " + rawLine.drop(2)
+                    else -> rawLine
+                }
+                val isHead = rawLine.startsWith("#")
+                if (isHead) withStyle(SpanStyle(color = accentColor, fontWeight = FontWeight.Bold)) { append(line) }
+                else {
+                    val tokRe = Regex("(\\*\\*[^*]+\\*\\*|`[^`]+`)")
+                    var idx = 0
+                    for (t in tokRe.findAll(line)) {
+                        if (t.range.first > idx) append(line.substring(idx, t.range.first))
+                        val v = t.value
+                        if (v.startsWith("**")) withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.White)) { append(v.drop(2).dropLast(2)) }
+                        else withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = Color(0x28FFFFFF), color = ObsidianTheme.Cyan)) { append(v.drop(1).dropLast(1)) }
+                        idx = t.range.last + 1
+                    }
+                    if (idx < line.length) append(line.substring(idx))
+                }
+                if (li < lines.lastIndex) append("\n")
+            }
+        }
+    }
+    SelectionContainer {
+        Text(styled, color = ObsidianTheme.TextPrimary, fontSize = fontSizeSp.sp)
     }
 }
