@@ -190,18 +190,28 @@ fun VoiceWakeSheet(vm: MainViewModel, voice: VoiceController, voiceCfg: VoiceCon
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ThemeStudioSheet(vm: MainViewModel, themeCfg: ThemeConfig, onDismiss: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var selAccent by remember { mutableStateOf(themeCfg.accentHex) }
     var selBg by remember { mutableStateOf(themeCfg.bgMode) }
     var corner by remember { mutableStateOf(themeCfg.cornerRadius) }
     var glow by remember { mutableStateOf(themeCfg.glowIntensity) }
     var fastDrift by remember { mutableStateOf(ObsidianTheme.driftSpeed > 1.2f) }
+    var glassAlpha by remember { mutableStateOf(ObsidianTheme.glassAlpha) }
+    var borderAlpha by remember { mutableStateOf(ObsidianTheme.borderAlpha) }
+    var secHex by remember { mutableStateOf(ObsidianTheme.secondaryHex) }
+    var cardGlow by remember { mutableStateOf(ObsidianTheme.ambientCardGlow) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = ObsidianTheme.Card, dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0x55FFFFFF)) }) {
         Column(modifier = Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("UI & Theme Studio", style = MaterialTheme.typography.titleMedium, color = ObsidianTheme.TextPrimary)
-            Box(modifier = Modifier.fillMaxWidth().height(118.dp).clip(RoundedCornerShape(18.dp)).background(ObsidianTheme.Bg).border(1.dp, ObsidianTheme.TopLitBorder, RoundedCornerShape(18.dp))) {
+            Box(modifier = Modifier.fillMaxWidth().height(124.dp).clip(RoundedCornerShape(corner.dp)).background(ObsidianTheme.Bg).border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = borderAlpha), Color.White.copy(alpha = 0.04f))), RoundedCornerShape(corner.dp))) {
                 HorizonGlowBackground(Color(selAccent), glow)
-                Text("Live Preview", modifier = Modifier.align(Alignment.TopStart).padding(12.dp), style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+                Surface(color = ObsidianTheme.Card.copy(alpha = glassAlpha), shape = RoundedCornerShape((corner - 4).coerceAtLeast(8).dp), border = BorderStroke(1.dp, Color.White.copy(alpha = borderAlpha)), modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp)) {
+                    Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Live Glass Card", style = MaterialTheme.typography.labelMedium, color = ObsidianTheme.TextPrimary)
+                        Text("${(glassAlpha * 100).toInt()}% • ${corner}dp", style = ObsidianTheme.Mono, color = Color(selAccent))
+                    }
+                }
             }
             Text("Custom themes", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -212,16 +222,37 @@ fun ThemeStudioSheet(vm: MainViewModel, themeCfg: ThemeConfig, onDismiss: () -> 
                     }
                 }
             }
+            Text("Secondary Aurora Hue", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(0xFF22D3EEL, 0xFFEC4899L, 0xFFF97316L, 0xFFA855F7L, 0xFF4ADE80L).forEach { hx ->
+                    Box(modifier = Modifier.size(30.dp).clip(CircleShape).background(Color(hx)).border(if (secHex == hx) 2.dp else 0.dp, Color.White, CircleShape).clickable { secHex = hx; ObsidianTheme.secondaryHex = hx })
+                }
+            }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Haze Intensity", color = ObsidianTheme.TextPrimary); Text("${(glow * 100).toInt()}%", style = ObsidianTheme.Mono, color = Color(selAccent)) }
             Slider(value = glow, onValueChange = { glow = it }, valueRange = 0.15f..1.0f, colors = SliderDefaults.colors(thumbColor = Color(selAccent), activeTrackColor = Color(selAccent)))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Glass Opacity", color = ObsidianTheme.TextPrimary); Text("${(glassAlpha * 100).toInt()}%", style = ObsidianTheme.Mono, color = Color(selAccent)) }
+            Slider(value = glassAlpha, onValueChange = { glassAlpha = it; ObsidianTheme.glassAlpha = it }, valueRange = 0.55f..0.95f, colors = SliderDefaults.colors(thumbColor = Color(selAccent), activeTrackColor = Color(selAccent)))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Border Glow", color = ObsidianTheme.TextPrimary); Text("${(borderAlpha * 100).toInt()}%", style = ObsidianTheme.Mono, color = Color(selAccent)) }
+            Slider(value = borderAlpha, onValueChange = { borderAlpha = it; ObsidianTheme.borderAlpha = it }, valueRange = 0.08f..0.55f, colors = SliderDefaults.colors(thumbColor = Color(selAccent), activeTrackColor = Color(selAccent)))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Drift Speed (Fast Aurora)", color = ObsidianTheme.TextPrimary)
                 NeonToggle(fastDrift, Color(selAccent)) { fastDrift = it; ObsidianTheme.driftSpeed = if (it) 2.2f else 1f }
             }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Ambient Card Glow", color = ObsidianTheme.TextPrimary)
+                NeonToggle(cardGlow, Color(selAccent)) { cardGlow = it; ObsidianTheme.ambientCardGlow = it }
+            }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Corner Radius", color = ObsidianTheme.TextPrimary); Text("${corner}dp", style = ObsidianTheme.Mono, color = Color(selAccent)) }
             Slider(value = corner.toFloat(), onValueChange = { corner = it.toInt() }, valueRange = 8f..24f, colors = SliderDefaults.colors(thumbColor = Color(selAccent), activeTrackColor = Color(selAccent)))
             ColorWheelPicker(selectedColor = Color(selAccent), onColorChange = { c -> selAccent = c.toArgb().toLong() and 0xFFFFFFFFL })
-            Button(onClick = { ObsidianTheme.driftSpeed = if (fastDrift) 2.2f else 1f; vm.saveThemeConfig(themeCfg.copy(accentHex = selAccent, bgMode = selBg, cornerRadius = corner, glowIntensity = glow)); onDismiss() }, modifier = Modifier.fillMaxWidth()) { Text("Apply Theme") }
+            Button(onClick = {
+                ObsidianTheme.driftSpeed = if (fastDrift) 2.2f else 1f
+                ObsidianTheme.glassAlpha = glassAlpha; ObsidianTheme.borderAlpha = borderAlpha
+                ObsidianTheme.secondaryHex = secHex; ObsidianTheme.ambientCardGlow = cardGlow
+                ObsidianTheme.savePrefs(ctx)
+                vm.saveThemeConfig(themeCfg.copy(accentHex = selAccent, bgMode = selBg, cornerRadius = corner, glowIntensity = glow))
+                onDismiss()
+            }, modifier = Modifier.fillMaxWidth()) { Text("Apply Theme") }
         }
     }
 }

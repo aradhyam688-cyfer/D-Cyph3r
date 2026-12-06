@@ -41,6 +41,26 @@ object ObsidianTheme {
     val TopLitBorder = Brush.verticalGradient(listOf(Color(0x30FFFFFF), Color(0x08FFFFFF)))
     val Mono = TextStyle(fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum")
     var driftSpeed by mutableStateOf(1f)
+    var glassAlpha by mutableStateOf(0.85f)
+    var borderAlpha by mutableStateOf(0.20f)
+    var secondaryHex by mutableStateOf(0xFF22D3EEL)
+    var ambientCardGlow by mutableStateOf(true)
+    private var loaded = false
+    fun loadPrefs(ctx: android.content.Context) {
+        if (loaded) return; loaded = true
+        val sp = ctx.getSharedPreferences("pocketai_ui", 0)
+        driftSpeed = sp.getFloat("drift", 1f)
+        glassAlpha = sp.getFloat("glass", 0.85f)
+        borderAlpha = sp.getFloat("border", 0.20f)
+        secondaryHex = sp.getLong("secHex", 0xFF22D3EEL)
+        ambientCardGlow = sp.getBoolean("cardGlow", true)
+    }
+    fun savePrefs(ctx: android.content.Context) {
+        ctx.getSharedPreferences("pocketai_ui", 0).edit()
+            .putFloat("drift", driftSpeed).putFloat("glass", glassAlpha)
+            .putFloat("border", borderAlpha).putLong("secHex", secondaryHex)
+            .putBoolean("cardGlow", ambientCardGlow).apply()
+    }
 }
 
 fun formatLatencyMs(ms: Long): String = when {
@@ -59,10 +79,12 @@ fun ObsidianCard(
     glowColor: Color? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val glowMod = if (glowColor != null) modifier.drawBehind {
+    val effBg = if (bg == ObsidianTheme.Card) bg.copy(alpha = ObsidianTheme.glassAlpha) else bg
+    val effBorder = if (borderBrush == ObsidianTheme.TopLitBorder) Brush.verticalGradient(listOf(Color.White.copy(alpha = ObsidianTheme.borderAlpha), Color.White.copy(alpha = 0.04f))) else borderBrush
+    val glowMod = if (glowColor != null && ObsidianTheme.ambientCardGlow) modifier.drawBehind {
         drawRect(Brush.radialGradient(listOf(glowColor.copy(alpha = 0.22f), Color.Transparent), center = Offset(size.width * 0.5f, size.height * 0.95f), radius = size.maxDimension * 0.85f))
     } else modifier
-    Surface(color = bg, shape = RoundedCornerShape(radius), border = BorderStroke(1.dp, borderBrush), modifier = glowMod.fillMaxWidth()) {
+    Surface(color = effBg, shape = RoundedCornerShape(radius), border = BorderStroke(1.dp, effBorder), modifier = glowMod.fillMaxWidth()) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
@@ -152,6 +174,8 @@ fun TimelineVersionCard(version: String, subtitle: String, items: List<String>, 
 
 @Composable
 fun HorizonGlowBackground(primary: Color, glowIntensity: Float) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) { ObsidianTheme.loadPrefs(ctx) }
     val dur = (18000 / ObsidianTheme.driftSpeed.coerceIn(0.5f, 2.5f)).toInt()
     val angle by key(dur) {
         val inf = rememberInfiniteTransition(label = "horizon")
@@ -164,7 +188,7 @@ fun HorizonGlowBackground(primary: Color, glowIntensity: Float) {
             val pCenter = Offset(w * (0.42f + 0.09f * kotlin.math.cos(angle)), h * 0.78f)
             drawCircle(Brush.radialGradient(0f to primary.copy(alpha = 0.52f * intensity), 0.48f to ObsidianTheme.Pink.copy(alpha = 0.20f * intensity), 1f to Color.Transparent, center = pCenter, radius = h * 0.68f), radius = h * 0.68f, center = pCenter)
             val coreCenter = Offset(w * (0.60f + 0.11f * kotlin.math.sin(angle)), h * 1.02f)
-            drawCircle(Brush.radialGradient(0f to Color.White.copy(alpha = 0.75f * intensity), 0.24f to ObsidianTheme.Cyan.copy(alpha = 0.42f * intensity), 0.55f to ObsidianTheme.Purple.copy(alpha = 0.22f * intensity), 1f to Color.Transparent, center = coreCenter, radius = w * 0.74f), radius = w * 0.74f, center = coreCenter)
+            drawCircle(Brush.radialGradient(0f to Color.White.copy(alpha = 0.75f * intensity), 0.24f to Color(ObsidianTheme.secondaryHex).copy(alpha = 0.44f * intensity), 0.55f to ObsidianTheme.Purple.copy(alpha = 0.22f * intensity), 1f to Color.Transparent, center = coreCenter, radius = w * 0.74f), radius = w * 0.74f, center = coreCenter)
         }
     }
 }
