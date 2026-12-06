@@ -59,7 +59,10 @@ class PocketAccessibilityService : AccessibilityService() {
         startForegroundCompat()
     }
 
+    @Volatile var lastScreenEventMs: Long = 0L
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        lastScreenEventMs = System.currentTimeMillis()
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         if (pkg == "com.pocketai.app" || pkg == "com.android.systemui") return
@@ -87,7 +90,7 @@ class PocketAccessibilityService : AccessibilityService() {
             val accent = getSharedPreferences("pocketai_cloud", Context.MODE_PRIVATE).getLong("themeAccent", 0xFFA855F7L).toInt()
             val uiSp = getSharedPreferences("pocketai_ui", Context.MODE_PRIVATE)
             val secHex = uiSp.getLong("secHex", 0xFF22D3EEL).toInt()
-            val glassA = (uiSp.getFloat("glass", 0.85f).coerceIn(0.60f, 0.96f) * 255).toInt()
+            val glassA = (uiSp.getFloat("glass", 0.85f).coerceAtLeast(0.93f).coerceAtMost(0.97f) * 255).toInt()
             val cardFill = Color.argb(glassA, 18, 16, 25)
             val innerFill = Color.argb((glassA * 0.92f).toInt(), 11, 10, 16)
             val pillFill = Color.parseColor("#1A1726")
@@ -196,8 +199,15 @@ class PocketAccessibilityService : AccessibilityService() {
                     if (cb == null) { ansView.text = "Open D-Cyph3r once to activate."; return }
                     wrap.visibility = View.GONE
                     Handler(Looper.getMainLooper()).postDelayed({
+                        private fun cleanHudMath(t: String): String = t
+                            .replace("$$", "").replace("### ", "").replace("## ", "").replace("**", "")
+                            .replace("\\tau", "τ").replace("\\omega", "ω").replace("\\theta", "θ")
+                            .replace("\\pi", "π").replace("\\cdot", "·").replace("\\times", "×")
+                            .replace(Regex("\\text\\{([^}]+)\\}"), "$1")
+                            .replace(Regex("\\frac\\{([^}]+)\\}\\{([^}]+)\\}"), "($1)/($2)")
+                            .trim()
                         cb.invoke(q) { res ->
-                            Handler(Looper.getMainLooper()).post { wrap.visibility = View.VISIBLE; ansView.text = res }
+                            Handler(Looper.getMainLooper()).post { wrap.visibility = View.VISIBLE; ansView.text = cleanHudMath(res) }
                         }
                         Handler(Looper.getMainLooper()).postDelayed({
                             if (wrap.visibility != View.VISIBLE) { wrap.visibility = View.VISIBLE; ansView.text = "Thinking..." }
@@ -942,6 +952,33 @@ class PocketAccessibilityService : AccessibilityService() {
     }
 
 
+    fun waitForScreenSettle(maxMs: Long = 2200L) {
+        val start = System.currentTimeMillis()
+        val initial = lastScreenEventMs
+        while (System.currentTimeMillis() - start < maxMs) {
+            Thread.sleep(120L)
+            val ev = lastScreenEventMs
+            if (ev != initial && System.currentTimeMillis() - ev >= 260L) return
+        }
+    }
+
+    fun longPressNormalized(nx: Float, ny: Float): Boolean {
+        val dm = resources.displayMetrics
+        val x = (nx.coerceIn(0.02f, 0.98f) * dm.widthPixels)
+        val y = (ny.coerceIn(0.02f, 0.98f) * dm.heightPixels)
+        val path = android.graphics.Path().apply { moveTo(x, y) }
+        return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0L, 650L)).build(), null, null)
+    }
+
+    fun swipeNormalized(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long = 320L): Boolean {
+        val dm = resources.displayMetrics
+        val path = android.graphics.Path().apply {
+            moveTo(x1.coerceIn(0.02f, 0.98f) * dm.widthPixels, y1.coerceIn(0.02f, 0.98f) * dm.heightPixels)
+            lineTo(x2.coerceIn(0.02f, 0.98f) * dm.widthPixels, y2.coerceIn(0.02f, 0.98f) * dm.heightPixels)
+        }
+        return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0L, durationMs)).build(), null, null)
+    }
+
     fun tapNormalized(nx: Float, ny: Float): Boolean {
         val dm = resources.displayMetrics
         val x = (nx.coerceIn(0.02f, 0.98f) * dm.widthPixels)
@@ -1112,6 +1149,14 @@ class PocketAccessibilityService : AccessibilityService() {
             if (focused != null && focused.isEditable) {
                 targetNode = focused
                 typed = targetNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            }
+        }
+        if (!typed) {
+            runCatching {
+                (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("D-Cyph3r", text))
+                targetNode.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                typed = targetNode.performAction(AccessibilityNodeInfo.ACTION_PASTE)
             }
         }
         if (!typed) return "Failed to type into [$id]"

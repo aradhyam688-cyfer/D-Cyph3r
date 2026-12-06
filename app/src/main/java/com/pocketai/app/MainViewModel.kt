@@ -2112,7 +2112,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private val coordCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Float, Float>>()
+    private fun coordFile() = java.io.File(getApplication<Application>().filesDir, "coord_cache.json")
+    private val coordCache: java.util.concurrent.ConcurrentHashMap<String, Pair<Float, Float>> by lazy {
+        val m = java.util.concurrent.ConcurrentHashMap<String, Pair<Float, Float>>()
+        runCatching {
+            val f = coordFile(); if (f.exists()) {
+                val jo = org.json.JSONObject(f.readText())
+                jo.keys().forEach { k -> val a = jo.optJSONArray(k); if (a != null && a.length() >= 2) m[k] = a.optDouble(0).toFloat() to a.optDouble(1).toFloat() }
+            }
+        }
+        m
+    }
+    private fun saveCoordCache() {
+        runCatching {
+            val jo = org.json.JSONObject()
+            coordCache.forEach { (k, v) -> jo.put(k, org.json.JSONArray().put(v.first).put(v.second)) }
+            coordFile().writeText(jo.toString())
+        }
+    }
     private var lastStruggleGoal = ""
     private var struggleCount = 0
 
@@ -2129,7 +2146,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (cached != null && svc != null && struggleCount == 1) {
             svc.tapNormalized(cached.first, cached.second)
             appendMessage("Tool", "Tapped cached target (${"%.2f".format(cached.first)}, ${"%.2f".format(cached.second)})")
-            viewModelScope.launch(Dispatchers.IO) { delay(700L); runNextStep(extraNote = null) }
+            viewModelScope.launch(Dispatchers.IO) { svc.waitForScreenSettle(1600L); runNextStep(extraNote = null) }
             return
         }
 
@@ -2144,12 +2161,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val x = Regex("\"x\"\\s*:\\s*([0-9.]+)").find(ans)?.groupValues?.get(1)?.toFloatOrNull()
                     val y = Regex("\"y\"\\s*:\\s*([0-9.]+)").find(ans)?.groupValues?.get(1)?.toFloatOrNull()
                     if (x != null && y != null) {
-                        coordCache[cacheKey] = x to y
+                        coordCache[cacheKey] = x to y; saveCoordCache()
                         svc.tapNormalized(x, y)
                         appendMessage("Cloud (Gemini)", "Vision tap at (${"%.2f".format(x)}, ${"%.2f".format(y)})")
-                        delay(700L); runNextStep(extraNote = null); return@launch
+                        svc.waitForScreenSettle(1600L); runNextStep(extraNote = null); return@launch
                     } else if (ans.contains("scroll_down")) {
-                        svc.scroll("down"); delay(700L); runNextStep(extraNote = null); return@launch
+                        svc.scroll("down"); svc.waitForScreenSettle(1600L); runNextStep(extraNote = null); return@launch
                     } else if (ans.contains("back")) {
                         svc.pressBack(); delay(600L); runNextStep(extraNote = null); return@launch
                     }

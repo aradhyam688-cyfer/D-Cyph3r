@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 
 object ToolRegistry {
+    private var lastTapScreenHash = 0
+    private var lastTapId = -1
 
     private val toolRegex = Regex("""\[TOOL:\s*([a-zA-Z0-9_]+)(?:\|([^\]]*))?\]""")
 
@@ -41,7 +43,13 @@ object ToolRegistry {
             "read_screen" -> svc?.getCompressedScreen() ?: "Accessibility service not enabled"
             "tap" -> {
                 val id = args["id"]?.toIntOrNull() ?: return "Invalid id"
-                svc?.tap(id) ?: "Accessibility service not enabled"
+                val curHash = svc?.getCompressedScreen()?.hashCode() ?: 0
+                if (curHash != 0 && curHash == lastTapScreenHash && id == lastTapId) {
+                    "Screen unchanged after tap #$id — escalate"
+                } else {
+                    lastTapScreenHash = curHash; lastTapId = id
+                    svc?.tap(id) ?: "Accessibility service not enabled"
+                }
             }
             "type_text" -> {
                 val id = args["id"]?.toIntOrNull() ?: return "Invalid id"
