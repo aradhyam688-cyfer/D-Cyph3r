@@ -208,26 +208,37 @@ fun GlassyPillButton(selected: Boolean, accentColor: Color, onClick: () -> Unit,
 
 @Composable
 fun GlassyComposerBar(text: String, onTextChange: (String) -> Unit, accentColor: Color, hint: String, isListening: Boolean, onAttach: () -> Unit, onMic: () -> Unit, onSend: () -> Unit) {
-    Surface(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = RoundedCornerShape(24.dp), color = ObsidianTheme.Card, border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder)) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-            androidx.compose.foundation.text.BasicTextField(
-                value = text, onValueChange = onTextChange, textStyle = TextStyle(color = ObsidianTheme.TextPrimary, fontSize = 15.sp),
-                cursorBrush = SolidColor(accentColor), maxLines = 4, modifier = Modifier.fillMaxWidth(),
-                decorationBox = { inner -> if (text.isEmpty()) Text(hint, color = ObsidianTheme.Muted.copy(alpha = 0.65f), fontSize = 15.sp); inner() }
-            )
-            Spacer(Modifier.height(6.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onAttach, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.Add, contentDescription = "Attach", tint = Color.White.copy(0.85f)) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onMic, modifier = Modifier.size(32.dp)) { Icon(if (isListening) Icons.Rounded.GraphicEq else Icons.Rounded.Mic, contentDescription = "Voice", tint = if (isListening) accentColor else Color.White.copy(0.85f)) }
-                    Surface(onClick = onSend, shape = CircleShape, color = accentColor, modifier = Modifier.size(34.dp)) {
-                        Box(contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = Color.Black, modifier = Modifier.size(17.dp)) }
-                    }
-                }
+    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(28.dp), color = ObsidianTheme.Card, border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder)) {
+            Row(modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onAttach, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Add, contentDescription = "Attach", tint = Color.White.copy(0.85f), modifier = Modifier.size(20.dp)) }
+                androidx.compose.foundation.text.BasicTextField(
+                    value = text, onValueChange = onTextChange, textStyle = TextStyle(color = ObsidianTheme.TextPrimary, fontSize = 15.sp),
+                    cursorBrush = SolidColor(accentColor), maxLines = 4, modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+                    decorationBox = { inner -> if (text.isEmpty()) Text(hint, color = ObsidianTheme.Muted.copy(alpha = 0.7f), fontSize = 15.sp, maxLines = 1); inner() }
+                )
+                IconButton(onClick = onMic, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Mic, contentDescription = "Mic", tint = if (isListening) accentColor else Color.White.copy(0.8f), modifier = Modifier.size(20.dp)) }
+            }
+        }
+        Surface(
+            onClick = { if (text.isNotBlank()) onSend() else onMic() },
+            shape = CircleShape,
+            color = if (text.isNotBlank() || isListening) accentColor else ObsidianTheme.Pill,
+            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)),
+            modifier = Modifier.size(46.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    if (text.isNotBlank()) Icons.AutoMirrored.Rounded.Send else Icons.Rounded.GraphicEq,
+                    contentDescription = if (text.isNotBlank()) "Send" else "Voice",
+                    tint = if (text.isNotBlank() || isListening) Color.Black else Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
     }
 }
+
 
 @Composable
 fun ParamStepperCard(label: String, valueText: String, accentColor: Color, onMinus: () -> Unit, onPlus: () -> Unit, modifier: Modifier = Modifier) {
@@ -267,8 +278,89 @@ private fun normalizeCodeFences(raw: String): String {
     return out.joinToString("\n")
 }
 
+
+@Composable
+fun InteractiveQuizCard(rawText: String, accentColor: Color) {
+    if (rawText.trim() == "[QUIZ_LOADING]") {
+        val inf = rememberInfiniteTransition(label = "qload")
+        val a by inf.animateFloat(0.45f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "qa")
+        ObsidianCard(radius = 20.dp, glowColor = accentColor) {
+            Box(modifier = Modifier.fillMaxWidth().height(110.dp), contentAlignment = Alignment.Center) {
+                Text("Generating AI-generated quiz...", style = MaterialTheme.typography.bodyMedium, color = ObsidianTheme.TextPrimary.copy(alpha = a))
+            }
+        }
+        return
+    }
+    val jsonStr = remember(rawText) { Regex("\\[QUIZ_DATA\\]([\\s\\S]*?)\\[/QUIZ_DATA\\]").find(rawText)?.groupValues?.get(1)?.trim().orEmpty() }
+    val items = remember(jsonStr) {
+        runCatching {
+            val arr = org.json.JSONArray(jsonStr)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                val optsArr = o.getJSONArray("opts")
+                val opts = (0 until optsArr.length()).map { j -> optsArr.getString(j) }
+                listOf(o.getString("q"), o.optInt("ans", 0).toString(), o.optString("exp", "")) to opts
+            }
+        }.getOrDefault(emptyList())
+    }
+    if (items.isEmpty()) { RichProseBlock(rawText, accentColor, 14); return }
+
+    var idx by remember(jsonStr) { mutableStateOf(0) }
+    var picked by remember(jsonStr, idx) { mutableStateOf<Int?>(null) }
+    var score by remember(jsonStr) { mutableStateOf(0) }
+    var done by remember(jsonStr) { mutableStateOf(false) }
+
+    ObsidianCard(radius = 20.dp, glowColor = accentColor) {
+        if (done) {
+            Text("Quiz Complete!", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = ObsidianTheme.TextPrimary)
+            Text("Score: $score / ${items.size}", style = ObsidianTheme.Mono.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold), color = accentColor)
+            Button(onClick = { idx = 0; picked = null; score = 0; done = false }, modifier = Modifier.fillMaxWidth()) { Text("Retry Quiz") }
+        } else {
+            val (meta, opts) = items[idx]
+            val qText = meta[0]; val ansIdx = meta[1].toIntOrNull() ?: 0; val expText = meta[2]
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Question ${idx + 1}/${items.size}", style = MaterialTheme.typography.labelSmall, color = accentColor)
+                Text("Score: $score", style = ObsidianTheme.Mono, color = ObsidianTheme.Muted)
+            }
+            Text(qText, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = ObsidianTheme.TextPrimary)
+            opts.forEachIndexed { oi, opt ->
+                val isPick = picked == oi; val isAns = oi == ansIdx
+                val bg = when {
+                    picked == null -> ObsidianTheme.Pill
+                    isAns -> Color(0x334ADE80)
+                    isPick -> Color(0x33EF4444)
+                    else -> ObsidianTheme.Pill
+                }
+                val br = when {
+                    picked == null -> ObsidianTheme.TopLitBorder
+                    isAns -> Brush.linearGradient(listOf(Color(0xFF4ADE80), Color(0xFF4ADE80)))
+                    isPick -> Brush.linearGradient(listOf(Color(0xFFEF4444), Color(0xFFEF4444)))
+                    else -> ObsidianTheme.TopLitBorder
+                }
+                Surface(color = bg, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, br), modifier = Modifier.fillMaxWidth().clickable(enabled = picked == null) { picked = oi; if (oi == ansIdx) score++ }) {
+                    Text("${'A' + oi}. $opt", modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), style = MaterialTheme.typography.bodySmall, color = ObsidianTheme.TextPrimary)
+                }
+            }
+            if (picked != null) {
+                if (expText.isNotBlank()) Text(expText, style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+                Button(onClick = { if (idx + 1 < items.size) { idx++; picked = null } else done = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (idx + 1 < items.size) "Next Question" else "See Score")
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun FormattedMessageView(rawText: String, accentColor: Color, fontSizeSp: Int) {
+    if (rawText.trim() == "[QUIZ_LOADING]" || rawText.contains("[QUIZ_DATA]")) {
+        val intro = rawText.substringBefore("[QUIZ_DATA]").trim()
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (intro.isNotBlank() && intro != "[QUIZ_LOADING]") RichProseBlock(intro, accentColor, fontSizeSp)
+            InteractiveQuizCard(rawText, accentColor)
+        }
+        return
+    }
     val normText = remember(rawText) { normalizeCodeFences(rawText) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val fenceRe = remember { Regex("```([a-zA-Z0-9_+.-]*)\\s*\\n([\\s\\S]*?)```") }
