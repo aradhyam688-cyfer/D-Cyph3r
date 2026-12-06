@@ -2089,7 +2089,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (cached != null && svc != null && struggleCount == 1) {
             svc.tapNormalized(cached.first, cached.second)
             appendMessage("Tool", "Tapped cached target (${"%.2f".format(cached.first)}, ${"%.2f".format(cached.second)})")
-            viewModelScope.launch(Dispatchers.IO) { delay(700L); runNextStep() }
+            viewModelScope.launch(Dispatchers.IO) { delay(700L); runNextStep(extraNote = null) }
             return
         }
 
@@ -2107,11 +2107,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         coordCache[cacheKey] = x to y
                         svc.tapNormalized(x, y)
                         appendMessage("Cloud (Gemini)", "Vision tap at (${"%.2f".format(x)}, ${"%.2f".format(y)})")
-                        delay(700L); runNextStep(); return@launch
+                        delay(700L); runNextStep(extraNote = null); return@launch
                     } else if (ans.contains("scroll_down")) {
-                        svc.scroll("down"); delay(700L); runNextStep(); return@launch
+                        svc.scroll("down"); delay(700L); runNextStep(extraNote = null); return@launch
                     } else if (ans.contains("back")) {
-                        svc.back(); delay(600L); runNextStep(); return@launch
+                        svc.pressBack(); delay(600L); runNextStep(extraNote = null); return@launch
                     }
                 }
             }
@@ -2124,7 +2124,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (hit != null && svc != null) {
                 svc.tapNormalized(hit.cx, hit.cy)
                 appendMessage("Tool", "Offline OCR tapped \"${hit.text.take(24)}\"")
-                delay(650L); runNextStep(); return@launch
+                delay(650L); runNextStep(extraNote = null); return@launch
             }
             if (isLoaded && boxes.isNotEmpty()) {
                 val ocrHint = boxes.take(10).joinToString("; ") { "'${it.text.take(18)}'" }

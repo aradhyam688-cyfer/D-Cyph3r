@@ -33,7 +33,8 @@ object OcrHelper {
         val out = mutableListOf<OcrBox>()
         val w = bitmap.width.coerceAtLeast(1).toFloat()
         val h = bitmap.height.coerceAtLeast(1).toFloat()
-        recognizer.process(InputImage.fromBitmap(bitmap, 0))
+        val rec = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        rec.process(InputImage.fromBitmap(bitmap, 0))
             .addOnSuccessListener { vt ->
                 for (blk in vt.textBlocks) {
                     val b = blk.boundingBox ?: continue
@@ -44,6 +45,7 @@ object OcrHelper {
             }
             .addOnFailureListener { latch.countDown() }
         latch.await(6, TimeUnit.SECONDS)
+        runCatching { rec.close() }
         return out.take(40)
     }
 
