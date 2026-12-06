@@ -969,6 +969,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private var lastAutoCmd = ""
+    private fun macrosFile() = java.io.File(getApplication<Application>().filesDir, "macros.json")
+    private fun loadMacros(): MutableMap<String, String> = runCatching {
+        val f = macrosFile(); if (!f.exists()) return mutableMapOf()
+        val jo = org.json.JSONObject(f.readText()); val out = linkedMapOf<String, String>()
+        jo.keys().forEach { k -> out[k] = jo.optString(k) }; out
+    }.getOrDefault(mutableMapOf())
+    private fun saveMacros(m: Map<String, String>) {
+        runCatching { val jo = org.json.JSONObject(); m.forEach { (k, v) -> jo.put(k, v) }; macrosFile().writeText(jo.toString()) }
+    }
+
     fun clearChat() {
         _messages.value = emptyList()
         viewModelScope.launch(Dispatchers.IO) { messageDao.clearAll() }
@@ -1316,6 +1327,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val fact = rm.groupValues[1].trim()
             if (fact.isNotBlank()) { saveFact(fact); appendMessage("You", trimmed); appendMessage("Assistant", "Got it, I'll remember: $fact"); return }
         }
+        if (trimmed.equals("/macro", true) || trimmed.startsWith("/macro ", true)) {
+            appendMessage("You", trimmed)
+            val arg = trimmed.drop(6).trim(); val map = loadMacros()
+            when {
+                arg.isBlank() || arg.equals("list", true) -> appendMessage("Assistant", if (map.isEmpty()) "No macros saved. Run any command, then type: /macro save <name>" else "Saved Macros:\n" + map.entries.joinToString("\n") { "• ${it.key} -> ${it.value}" })
+                arg.startsWith("save ", true) -> {
+                    val rest = arg.drop(5).trim()
+                    val (nm, cmd) = if (rest.contains("=")) rest.substringBefore("=").trim().lowercase() to rest.substringAfter("=").trim() else rest.lowercase() to lastAutoCmd
+                    if (nm.isBlank() || cmd.isBlank()) appendMessage("Tool", "Run a command first or use: /macro save <name> = <command>")
+                    else { map[nm] = cmd; saveMacros(map); appendMessage("Tool", "Saved macro '$nm' -> $cmd") }
+                }
+                arg.startsWith("del ", true) -> {
+                    val nm = arg.drop(4).trim().lowercase()
+                    if (map.remove(nm) != null) { saveMacros(map); appendMessage("Tool", "Deleted macro '$nm'") } else appendMessage("Tool", "Macro '$nm' not found")
+                }
+                else -> {
+                    val cmd = map[arg.lowercase()]
+                    if (cmd != null) { appendMessage("Tool", "Replaying macro '$arg'"); sendMessage(cmd) } else appendMessage("Tool", "Macro '$arg' not found")
+                }
+            }
+            return
+        }
+        loadMacros()[trimmed.lowercase()]?.let { cmd -> appendMessage("You", trimmed); appendMessage("Tool", "Macro: $cmd"); sendMessage(cmd); return }
         if (Regex("""(?i)^/re?a?search\s+""").containsMatchIn(trimmed)) { val rq = trimmed.replaceFirst(Regex("""(?i)^/re?a?search\s+"""), "").trim(); appendMessage("You", trimmed); runResearch(rq); return }
         if (trimmed.startsWith("/council ", ignoreCase = true)) { val cq = trimmed.removePrefix("/council ").trim(); appendMessage("You", trimmed); runCouncil(cq); return }
         if (trimmed.startsWith("/cloud ", ignoreCase = true) || trimmed.startsWith("ask online ", ignoreCase = true)) {
@@ -1860,7 +1894,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             TaskAction.TAP_ORDINAL -> {
                 val idx = step.target.toIntOrNull() ?: 1; var prev = ""
-                for (attempt in 0 until 6) { val s = svc!!.getCompressedScreen(); svc.tapOrdinal(idx)?.let { appendMessage("Tool", it); return true to it }; if (s == prev) break; prev = s; svc.scroll("down"); delay(650L) }
+                val seen = linkedSetOf<String>(); for (attempt in 0 until 8) { val s = svc!!.getCompressedScreen(); svc.tapOrdinal(idx, seen)?.let { appendMessage("Tool", it); return true to it }; if (s == prev) break; prev = s; svc.scroll("down"); delay(650L) }
                 false to "Item #$idx not found"
             }
             TaskAction.TAP_TARGET -> {
