@@ -2072,10 +2072,71 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val coordCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Float, Float>>()
+    private var lastStruggleGoal = ""
+    private var struggleCount = 0
+
     private fun handleAutomationStruggle(reason: String, screen: String) {
         appendMessage("Tool", reason)
+        if (activeGoal != lastStruggleGoal) { lastStruggleGoal = activeGoal; struggleCount = 0 }
+        struggleCount++
+        if (struggleCount > 2) { _isNavigating.value = false; _isGenerating.value = false; return }
+
+        val svc = PocketAccessibilityService.instance
+        val pkg = screen.lines().firstOrNull { it.startsWith("Package:") } ?: "screen"
+        val cacheKey = "$pkg|${activeGoal.lowercase().take(40)}"
+        val cached = coordCache[cacheKey]
+        if (cached != null && svc != null && struggleCount == 1) {
+            svc.tapNormalized(cached.first, cached.second)
+            appendMessage("Tool", "Tapped cached target (${"%.2f".format(cached.first)}, ${"%.2f".format(cached.second)})")
+            viewModelScope.launch(Dispatchers.IO) { delay(700L); runNextStep() }
+            return
+        }
+
         val cfg = _cloudConfig.value
-        if (cfg.autoHelp && cfg.apiKey.isNotBlank()) askCloudForHelp("Local automation struggled on '$activeGoal' ($reason). Suggest next step.", screen)
+        val useCloud = cfg.autoHelp && cfg.provider == CloudProvider.GEMINI && cfg.apiKey.isNotBlank() && !_offlineOnly.value && isOnline()
+        viewModelScope.launch(Dispatchers.IO) {
+            if (useCloud && svc != null) {
+                val b64 = svc.captureScreenJpegBase64()
+                if (b64 != null) {
+                    val prompt = "Goal: '$activeGoal'. Struggle: '$reason'. Return ONLY JSON {\"x\":0.50,\"y\":0.50} for normalized (0.0-1.0) tap coordinates of the target UI element, or {\"action\":\"scroll_down\"} or {\"action\":\"back\"}."
+                    val ans = CloudHelper.askGeminiMedia(cfg.apiKey, "gemini-3.5-flash-lite", prompt, "image/jpeg", b64)
+                    val x = Regex("\"x\"\\s*:\\s*([0-9.]+)").find(ans)?.groupValues?.get(1)?.toFloatOrNull()
+                    val y = Regex("\"y\"\\s*:\\s*([0-9.]+)").find(ans)?.groupValues?.get(1)?.toFloatOrNull()
+                    if (x != null && y != null) {
+                        coordCache[cacheKey] = x to y
+                        svc.tapNormalized(x, y)
+                        appendMessage("Cloud (Gemini)", "Vision tap at (${"%.2f".format(x)}, ${"%.2f".format(y)})")
+                        delay(700L); runNextStep(); return@launch
+                    } else if (ans.contains("scroll_down")) {
+                        svc.scroll("down"); delay(700L); runNextStep(); return@launch
+                    } else if (ans.contains("back")) {
+                        svc.back(); delay(600L); runNextStep(); return@launch
+                    }
+                }
+            }
+
+            // Tier 3: Offline / No API Key -> ML Kit OCR box match + Local Model fallback
+            val boxes = svc?.captureScreenOcrBoxes().orEmpty()
+            val stop = setOf("open", "tap", "click", "press", "the", "and", "for", "this", "app", "on", "in", "to")
+            val kws = activeGoal.lowercase().split(Regex("\\W+")).filter { it.length >= 3 && it !in stop }
+            val hit = if (kws.isNotEmpty()) boxes.firstOrNull { b -> val lw = b.text.lowercase(); kws.any { lw.contains(it) } } else null
+            if (hit != null && svc != null) {
+                svc.tapNormalized(hit.cx, hit.cy)
+                appendMessage("Tool", "Offline OCR tapped \"${hit.text.take(24)}\"")
+                delay(650L); runNextStep(); return@launch
+            }
+            if (isLoaded && boxes.isNotEmpty()) {
+                val ocrHint = boxes.take(10).joinToString("; ") { "'${it.text.take(18)}'" }
+                runNextStep(extraNote = "Previous tool result: $reason. Offline OCR text on screen: $ocrHint. Choose [TOOL: scroll|direction=down], [TOOL: back], or [TOOL: tap|id=...].")
+                return@launch
+            }
+            if (cfg.autoHelp && cfg.apiKey.isNotBlank() && !_offlineOnly.value && isOnline()) {
+                askCloudForHelp("Local automation struggled on '$activeGoal' ($reason). Suggest next step.", screen)
+            } else {
+                _isNavigating.value = false; _isGenerating.value = false
+            }
+        }
     }
 
     fun stopNavigation() {

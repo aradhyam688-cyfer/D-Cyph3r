@@ -885,6 +885,36 @@ class PocketAccessibilityService : AccessibilityService() {
         return b64
     }
 
+
+    fun tapNormalized(nx: Float, ny: Float): Boolean {
+        val dm = resources.displayMetrics
+        val x = (nx.coerceIn(0.02f, 0.98f) * dm.widthPixels)
+        val y = (ny.coerceIn(0.02f, 0.98f) * dm.heightPixels)
+        val path = android.graphics.Path().apply { moveTo(x, y) }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 60L)
+        return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+    }
+
+    fun captureScreenOcrBoxes(): List<OcrBox> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
+        val latch = java.util.concurrent.CountDownLatch(1)
+        var boxes = emptyList<OcrBox>()
+        takeScreenshot(android.view.Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+            override fun onSuccess(sr: ScreenshotResult) {
+                runCatching {
+                    val bmp = android.graphics.Bitmap.wrapHardwareBuffer(sr.hardwareBuffer, sr.colorSpace)
+                        ?.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+                    sr.hardwareBuffer.close()
+                    if (bmp != null) { boxes = OcrHelper.extractBoxes(bmp); bmp.recycle() }
+                }
+                latch.countDown()
+            }
+            override fun onFailure(errorCode: Int) { latch.countDown() }
+        })
+        latch.await(6, java.util.concurrent.TimeUnit.SECONDS)
+        return boxes
+    }
+
     fun captureScreenOcr(): String {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return ""
         val waitMs = 1150L - (System.currentTimeMillis() - lastShotMs)

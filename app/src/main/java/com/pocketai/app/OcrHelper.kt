@@ -12,6 +12,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
+data class OcrBox(val text: String, val cx: Float, val cy: Float)
+
 object OcrHelper {
     private val exec = Executors.newSingleThreadExecutor()
     private val latRec by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
@@ -23,6 +25,26 @@ object OcrHelper {
             .addOnFailureListener(exec) { latch.countDown() }
         latch.await(8, TimeUnit.SECONDS)
         return res
+    }
+
+
+    fun extractBoxes(bitmap: Bitmap): List<OcrBox> {
+        val latch = CountDownLatch(1)
+        val out = mutableListOf<OcrBox>()
+        val w = bitmap.width.coerceAtLeast(1).toFloat()
+        val h = bitmap.height.coerceAtLeast(1).toFloat()
+        recognizer.process(InputImage.fromBitmap(bitmap, 0))
+            .addOnSuccessListener { vt ->
+                for (blk in vt.textBlocks) {
+                    val b = blk.boundingBox ?: continue
+                    val t = blk.text.replace("\n", " ").trim()
+                    if (t.isNotBlank()) out.add(OcrBox(t, b.centerX() / w, b.centerY() / h))
+                }
+                latch.countDown()
+            }
+            .addOnFailureListener { latch.countDown() }
+        latch.await(6, TimeUnit.SECONDS)
+        return out.take(40)
     }
 
     fun downscaleImageToTempFile(context: Context, uri: Uri, maxDim: Int): File? = runCatching {
