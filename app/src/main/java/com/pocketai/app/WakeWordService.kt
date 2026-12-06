@@ -71,18 +71,23 @@ class WakeWordService : Service() {
                     override fun onEndOfSpeech() {}
                     override fun onPartialResults(p: Bundle?) {}
                     override fun onEvent(t: Int, p: Bundle?) {}
-                    override fun onError(e: Int) { if (isRunning) handler.postDelayed({ startLoop() }, 950L) }
+                    override fun onError(e: Int) { if (isRunning) handler.postDelayed({ startLoop() }, 1250L) }
                     override fun onResults(res: Bundle?) {
                         val txt = res?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
-                        if (txt.lowercase().contains(wakeWord)) {
-                            val cmd = txt.replaceFirst(Regex("""(?i)^.*?\b(?:hey\s+)?${Regex.escape(wakeWord)}[,:\s]*"""), "").trim()
+                        val lw = txt.lowercase()
+                        val aliases = if (wakeWord == "ultron") listOf("ultron", "altron", "ultran", "altran") else listOf(wakeWord)
+                        val hit = aliases.firstOrNull { lw.contains(it) }
+                        if (hit != null) {
+                            val cmd = txt.replaceFirst(Regex("""(?i)^.*?\b(?:hey\s+|ok\s+)?${Regex.escape(hit)}[,:\s]*"""), "").trim()
                             if (cmd.isNotEmpty()) {
                                 val cb = onWakeCommand
                                 if (cb != null) cb(cmd)
                                 else startActivity(Intent(this@WakeWordService, MainActivity::class.java).putExtra("wake_cmd", cmd).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                            } else {
+                                postReply(this@WakeWordService, "Ultron", "I'm listening — speak your command.")
                             }
                         }
-                        if (isRunning) handler.postDelayed({ startLoop() }, 700L)
+                        if (isRunning) handler.postDelayed({ startLoop() }, 850L)
                     }
                 })
             }

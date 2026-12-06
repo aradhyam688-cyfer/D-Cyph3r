@@ -102,9 +102,9 @@ class VoiceController(
 
     fun setWakeMode(enabled: Boolean) {
         wakeMode = enabled
-        val svcIntent = Intent(context, WakeWordService::class.java)
+        val svcIntent = Intent(context, WakeWordService::class.java).putExtra("wakeWord", wakeWord).putExtra("langTag", currentLang)
         runCatching {
-            if (enabled) { if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) { onError("Grant Mic permission first"); wakeMode = false; return }; context.startForegroundService(svcIntent); startListening() }
+            if (enabled) { if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) { onError("Grant Mic permission first"); wakeMode = false; return }; context.startForegroundService(svcIntent) }
             else { context.stopService(svcIntent); stopListening() }
         }
     }
@@ -125,7 +125,7 @@ class VoiceController(
                         override fun onEndOfSpeech() { onListeningChanged(false) }
                         override fun onError(error: Int) {
                             WakeWordService.isPaused = false; onListeningChanged(false)
-                            if (wakeMode) mainHandler.postDelayed({ if (wakeMode) startListening() }, 900L)
+                            // WakeWordService owns continuous wake listening
                             else onError("Voice input error ($error)")
                         }
                         override fun onResults(results: Bundle?) {
