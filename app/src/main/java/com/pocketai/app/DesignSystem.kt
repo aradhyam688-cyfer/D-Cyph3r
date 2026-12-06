@@ -301,16 +301,26 @@ object QuizStateStore {
 }
 
 @Composable
+fun AuroraShimmerCard(accentColor: Color, label: String = "", height: Dp = 116.dp) {
+    val inf = rememberInfiniteTransition(label = "shimmer")
+    val shift by inf.animateFloat(-0.2f, 1.2f, infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sx")
+    val sec = Color(ObsidianTheme.secondaryHex)
+    Surface(color = ObsidianTheme.Bg, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder), modifier = Modifier.fillMaxWidth().height(height)) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val cx = size.width * shift
+                drawRect(Brush.radialGradient(listOf(accentColor.copy(alpha = 0.42f), sec.copy(alpha = 0.24f), Color.Transparent), center = Offset(cx, size.height * 0.78f), radius = size.maxDimension * 0.85f))
+                drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.14f), Color.Transparent), center = Offset(size.width * (1f - shift * 0.5f), size.height * 0.15f), radius = size.width * 0.6f))
+            }
+            if (label.isNotBlank()) Text(label, modifier = Modifier.align(Alignment.Center), style = MaterialTheme.typography.bodyMedium, color = ObsidianTheme.TextPrimary.copy(alpha = 0.88f))
+        }
+    }
+}
+
+@Composable
 fun InteractiveQuizCard(rawText: String, accentColor: Color) {
     if (rawText.trim() == "[QUIZ_LOADING]") {
-        val inf = rememberInfiniteTransition(label = "qload")
-        val a by inf.animateFloat(0.45f, 1f, infiniteRepeatable(tween(850), RepeatMode.Reverse), label = "qa")
-        ObsidianCard(radius = 20.dp, bg = ObsidianTheme.Bg, glowColor = accentColor) {
-            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Building AI Quiz...", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = ObsidianTheme.TextPrimary.copy(alpha = a))
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(0.65f).height(4.dp).clip(RoundedCornerShape(4.dp)), color = accentColor, trackColor = Color(0x22FFFFFF))
-            }
-        }
+        AuroraShimmerCard(accentColor, "Building AI Quiz...")
         return
     }
     val jsonStr = remember(rawText) { Regex("\\[QUIZ_DATA\\]([\\s\\S]*?)\\[/QUIZ_DATA\\]").find(rawText)?.groupValues?.get(1)?.trim().orEmpty() }
