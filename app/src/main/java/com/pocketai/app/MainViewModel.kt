@@ -288,6 +288,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             WakeWordService.onWakeCommand = { cmd -> sendMessage(cmd) }
             PocketAccessibilityService.onFloatingQuery = { q, cb -> handleFloatingScreenQuery(q, cb) }
             PocketAccessibilityService.onSaveToProject = { title, q, a -> saveHudAsNewProject(title, q, a) }
+            SmartNotificationService.onVipNotification = { who, msg -> appendMessage("Tool", "VIP Alert ($who): ${msg.take(120)}") }
             if (_autoLoadLast.value) {
                 delay(1500L)
                 _recentModels.value.firstOrNull()?.let { loadModel(it.uri, it.name) }
@@ -385,7 +386,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         runCatching {
             val am = getApplication<Application>().getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             val mi = ActivityManager.MemoryInfo(); am.getMemoryInfo(mi)
-            val freeGb = mi.availMem / (1024.0 * 1024.0 * 1024.0)
+            checkHealthGuard(mi.availMem)
+        val freeGb = mi.availMem / (1024.0 * 1024.0 * 1024.0)
             val bm = getApplication<Application>().registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             val temp = (bm?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
             _ramTemp.value = String.format("%.1fGB free • %.1f°C", freeGb, temp)
@@ -906,8 +908,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (_cloudConfig.value.apiKey.isBlank() || _offlineOnly.value || !isOnline()) return emptyList()
         val cfg = _cloudConfig.value
-        val prompt = "Convert this user request into ONE short canonical command (examples: 'open <app>', 'message <person> <text>', 'call <person>', 'open youtube and search <query>') OR reply 'CHAT' if it is just a question/conversation. Output ONLY the command or CHAT:\n$raw"
-        val out = runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, prompt) }.getOrDefault("CHAT")
+        val prompt = "If this is a device/app task, output ONLY a JSON array of steps with keys a (OPEN_APP|SEARCH|TAP_TARGET|TAP_ORDINAL|SCROLL|BACK|MESSAGE_CONTACT|CALL_CONTACT), t (target), e (optional extra text). If it is a question/chat, reply CHAT.\n$raw"
+        val out = runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, "gemini-3.5-flash-lite", prompt) }.getOrDefault("CHAT")
+        val jm = Regex("\\[[\\s\\S]*\\]").find(out)?.value
+        if (jm != null) {
+            val parsed = runCatching {
+                val arr = org.json.JSONArray(jm)
+                (0 until arr.length()).mapNotNull { i ->
+                    val o = arr.getJSONObject(i)
+                    val act = runCatching { TaskAction.valueOf(o.optString("a").uppercase()) }.getOrNull() ?: return@mapNotNull null
+                    PlannedStep(act, o.optString("t"), o.optString("e"))
+                }
+            }.getOrDefault(emptyList())
+            if (parsed.isNotEmpty()) return parsed
+        }
         val clean = out.lines().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
         return if (clean.isBlank() || clean.equals("CHAT", true)) emptyList() else buildPlan(clean)
     }
@@ -1012,6 +1026,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun getSavedMacros(): Map<String, String> = loadMacros()
     fun deleteMacro(name: String) { val m = loadMacros(); if (m.remove(name.lowercase()) != null) saveMacros(m) }
+
+    private var healthGuardApplied = false
+    private fun checkHealthGuard(availBytes: Long) {
+        if (!healthGuardApplied && availBytes < 1_150_000_000L && _modelConfig.value.contextLength > 512) {
+            healthGuardApplied = true
+            saveModelConfig(_modelConfig.value.copy(preset = "Ultra-Light", contextLength = 512, threads = 2, autoUnloadOnBg = true))
+            appendMessage("Tool", "Health Guard: Low free RAM -> switched to Ultra-Light (n_ctx 512)")
+        }
+    }
 
     fun clearChat() {
         _messages.value = emptyList()
@@ -1332,7 +1355,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 |• Device: ${_ramTemp.value}
                 |
                 |[Commands]
-                |• /help, /macro save <name>, /remember <fact>, /cloud <question>, /council <question>, /research <topic>
+                |• /help, /quiz <topic>, /macro save <name>, /vip <name>, /remember <fact>, /cloud <q>, /council <q>, /research <topic>
                 |• Email: "write an email to x@y.com about <topic>", "think and email...", "summarise my latest email", "summarise this email"
                 |• Notifications: "summarise notifications"
                 |• "call mamma" (asks WhatsApp or Phone)
@@ -1473,6 +1496,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (idx >= 0) { list[idx] = ChatMessage(role, finalTxt); _messages.value = list; messageDao.insert(MessageEntity(role = role, text = finalTxt)) }
                 else appendMessage(role, finalTxt)
                 _isGenerating.value = false
+            }
+            return
+        }
+        if (trimmed.equals("/vip", true) || trimmed.startsWith("/vip ", true)) {
+            appendMessage("You", trimmed)
+            val arg = trimmed.drop(4).trim()
+            val sp = getApplication<Application>().getSharedPreferences("pocketai_rules", 0)
+            val cur = (sp.getStringSet("vips", emptySet()) ?: emptySet()).toMutableSet()
+            when {
+                arg.isBlank() || arg.equals("list", true) -> appendMessage("Assistant", if (cur.isEmpty()) "No VIP alerts set. Use: /vip <name>" else "VIP Alerts: ${cur.joinToString(", ")}")
+                arg.equals("clear", true) -> { sp.edit().remove("vips").apply(); appendMessage("Tool", "Cleared VIP alerts") }
+                else -> { cur.add(arg); sp.edit().putStringSet("vips", cur).apply(); appendMessage("Tool", "Added VIP alert for '$arg'") }
             }
             return
         }

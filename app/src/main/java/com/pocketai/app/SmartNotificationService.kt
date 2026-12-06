@@ -15,7 +15,15 @@ class SmartNotificationService : NotificationListenerService() {
 
     override fun onListenerDisconnected() { instance = null; super.onListenerDisconnected() }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification?) { if (sbn != null) addSbn(sbn) }
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        if (sbn == null) return
+        addSbn(sbn)
+        val extras = sbn.notification?.extras ?: return
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        val vips = getSharedPreferences("pocketai_rules", 0).getStringSet("vips", emptySet()) ?: emptySet()
+        if (title.isNotBlank() && vips.any { title.contains(it, true) }) onVipNotification?.invoke(title, text)
+    }
 
     private fun addSbn(sbn: StatusBarNotification) {
         val n = sbn.notification ?: return
@@ -42,6 +50,7 @@ class SmartNotificationService : NotificationListenerService() {
 
     companion object {
         @Volatile var instance: SmartNotificationService? = null
+        @Volatile var onVipNotification: ((String, String) -> Unit)? = null
         val recent = mutableListOf<CapturedNotification>()
         fun snapshot(): List<CapturedNotification> {
             instance?.let { svc -> runCatching { svc.activeNotifications?.forEach { svc.addSbn(it) } } }
