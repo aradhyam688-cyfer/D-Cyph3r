@@ -1377,8 +1377,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else viewModelScope.launch(Dispatchers.IO) { appendMessage("Tool", svc.toggleQuickSetting(target)) }
             return
         }
-        Regex("""(?i)^(?:/quiz\s+(.+)|(?:generate|make|create)\s+(?:me\s+)?(?:a\s+)?quiz(?:\s+(?:on|about|for)\s+(.+))?)$""").find(trimmed)?.let { qm ->
-            val topic = (qm.groupValues[1].ifBlank { qm.groupValues[2] }).ifBlank { "General Knowledge" }.trim()
+        Regex("""(?i)^(?:/quiz\s+(.+)|(?:generate|make|create|give|take)\s+(?:me\s+)?(?:a\s+)?quiz(?:\s+(?:on|about|for)\s+(.+))?|(?:quiz|test)\s+me\s+(?:on|about)\s+(.+))$""").find(trimmed)?.let { qm ->
+            val topic = listOf(qm.groupValues[1], qm.groupValues[2], qm.groupValues[3]).firstOrNull { it.isNotBlank() }?.trim() ?: "General Knowledge"
             appendMessage("You", trimmed)
             val cfg = _cloudConfig.value
             val useCloud = cfg.apiKey.isNotBlank() && !_offlineOnly.value && isOnline()
@@ -1386,7 +1386,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _messages.value = _messages.value + ChatMessage(role, "[QUIZ_LOADING]")
             _isGenerating.value = true
             viewModelScope.launch(Dispatchers.IO) {
-                val qPrompt = "Create a 5-question multiple-choice quiz on '$topic'. Output ONLY a valid JSON array of 5 objects with keys: q (string), opts (array of 4 short strings), ans (integer 0..3), exp (1 short sentence). No markdown fences."
+                val qCount = if (useCloud) 5 else 3
+                val qPrompt = "Create a $qCount-question multiple-choice quiz on '$topic'. Output ONLY a valid JSON array of $qCount objects with keys: q (string), opts (array of 4 short strings), ans (integer 0..3), exp (1 short sentence). No markdown fences."
                 var raw = ""
                 if (useCloud) {
                     raw = runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, qPrompt) }.getOrDefault("")

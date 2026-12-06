@@ -562,7 +562,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                                     if (msg.text.isBlank() && isGenerating) {
                                         Text("Processing...", color = accentColor.copy(alpha = 0.85f), fontSize = androidx.compose.ui.unit.TextUnit(themeCfg.fontSizeSp.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp))
                                     } else {
-                                        FormattedMessageView(msg.text, accentColor, themeCfg.fontSizeSp)
+                                        if (isGenerating && msg === messages.lastOrNull() && msg.text != "[QUIZ_LOADING]") Text(msg.text, color = Color(0xFFF0F0F5), fontSize = androidx.compose.ui.unit.TextUnit(themeCfg.fontSizeSp.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp)) else FormattedMessageView(msg.text, accentColor, themeCfg.fontSizeSp)
                                     }
                                 }
                             }
