@@ -155,6 +155,25 @@ fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
                 }
             }
         }
+        var qTick by remember { mutableStateOf(0) }
+        val quizLog = remember(qTick, events.size) { QuizStateStore.loadLog(ctx) }
+        if (quizLog.isNotEmpty()) {
+            val avgQ = quizLog.map { (it.score * 100) / it.total.coerceAtLeast(1) }.average().toInt()
+            ObsidianCard {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Quiz History (${quizLog.size}) • Avg $avgQ%", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.TextPrimary)
+                    TextButton(onClick = { QuizStateStore.clearLog(ctx); qTick++ }, contentPadding = PaddingValues(0.dp)) { Text("Clear", color = Color(0xFFFF6B6B)) }
+                }
+                quizLog.take(5).forEachIndexed { qi, q ->
+                    if (qi > 0) HorizontalDivider(color = Color(0x14FFFFFF))
+                    val pct = (q.score * 100) / q.total.coerceAtLeast(1)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("• ${q.topic}", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Color(0xFFD1D5DB), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${q.score}/${q.total} ($pct%)", style = ObsidianTheme.Mono, color = accentColor)
+                    }
+                }
+            }
+        }
     }
 }
 

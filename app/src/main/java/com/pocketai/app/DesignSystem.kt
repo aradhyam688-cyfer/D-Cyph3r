@@ -279,6 +279,27 @@ private fun normalizeCodeFences(raw: String): String {
 }
 
 
+data class QuizProg(val idx: Int = 0, val picked: Int? = null, val score: Int = 0, val done: Boolean = false)
+data class QuizLogItem(val topic: String, val score: Int, val total: Int)
+
+object QuizStateStore {
+    val state = mutableStateMapOf<Int, QuizProg>()
+    fun record(ctx: android.content.Context, topic: String, score: Int, total: Int) {
+        runCatching {
+            val sp = ctx.getSharedPreferences("pocketai_quiz", 0)
+            val arr = org.json.JSONArray(sp.getString("log", "[]") ?: "[]")
+            val next = org.json.JSONArray().put(org.json.JSONObject().put("t", topic).put("s", score).put("n", total))
+            for (i in 0 until minOf(arr.length(), 14)) next.put(arr.getJSONObject(i))
+            sp.edit().putString("log", next.toString()).apply()
+        }
+    }
+    fun loadLog(ctx: android.content.Context): List<QuizLogItem> = runCatching {
+        val arr = org.json.JSONArray(ctx.getSharedPreferences("pocketai_quiz", 0).getString("log", "[]") ?: "[]")
+        (0 until arr.length()).map { i -> val o = arr.getJSONObject(i); QuizLogItem(o.optString("t", "Quiz"), o.optInt("s", 0), o.optInt("n", 5)) }
+    }.getOrDefault(emptyList())
+    fun clearLog(ctx: android.content.Context) { ctx.getSharedPreferences("pocketai_quiz", 0).edit().remove("log").apply() }
+}
+
 @Composable
 fun InteractiveQuizCard(rawText: String, accentColor: Color) {
     if (rawText.trim() == "[QUIZ_LOADING]") {
@@ -306,10 +327,12 @@ fun InteractiveQuizCard(rawText: String, accentColor: Color) {
     }
     if (items.isEmpty()) { RichProseBlock(rawText, accentColor, 14); return }
 
-    var idx by remember(jsonStr) { mutableStateOf(0) }
-    var picked by remember(jsonStr, idx) { mutableStateOf<Int?>(null) }
-    var score by remember(jsonStr) { mutableStateOf(0) }
-    var done by remember(jsonStr) { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val key = remember(jsonStr) { jsonStr.hashCode() }
+    val topic = remember(rawText) { Regex("quiz on \\*\\*(.+?)\\*\\*").find(rawText)?.groupValues?.get(1) ?: "AI Quiz" }
+    val prog = QuizStateStore.state[key] ?: QuizProg()
+    val idx = prog.idx; val picked = prog.picked; val score = prog.score; val done = prog.done
+    fun upd(fn: (QuizProg) -> QuizProg) { QuizStateStore.state[key] = fn(QuizStateStore.state[key] ?: QuizProg()) }
 
     ObsidianCard(radius = 20.dp, bg = ObsidianTheme.Bg, glowColor = accentColor) {
         if (done) {
@@ -321,7 +344,7 @@ fun InteractiveQuizCard(rawText: String, accentColor: Color) {
                 Surface(color = accentColor.copy(alpha = 0.16f), shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f))) {
                     Text("$pct% • $badge", modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = accentColor)
                 }
-                Button(onClick = { idx = 0; picked = null; score = 0; done = false }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { Text("Retry Quiz") }
+                Button(onClick = { upd { QuizProg() } }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { Text("Retry Quiz") }
             }
         } else {
             val (meta, opts) = items[idx]
@@ -337,7 +360,7 @@ fun InteractiveQuizCard(rawText: String, accentColor: Color) {
                 val bg = when { picked == null -> ObsidianTheme.Pill; isAns -> Color(0x2B4ADE80); isPick -> Color(0x2BEF4444); else -> ObsidianTheme.Pill }
                 val badgeCol = when { picked == null -> accentColor; isAns -> Color(0xFF4ADE80); isPick -> Color(0xFFEF4444); else -> ObsidianTheme.Muted }
                 val br = when { picked == null -> ObsidianTheme.TopLitBorder; isAns -> Brush.linearGradient(listOf(Color(0xFF4ADE80), Color(0xFF4ADE80))); isPick -> Brush.linearGradient(listOf(Color(0xFFEF4444), Color(0xFFEF4444))); else -> ObsidianTheme.TopLitBorder }
-                Surface(color = bg, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, br), modifier = Modifier.fillMaxWidth().clickable(enabled = picked == null) { picked = oi; if (oi == ansIdx) score++ }) {
+                Surface(color = bg, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, br), modifier = Modifier.fillMaxWidth().clickable(enabled = picked == null) { upd { it.copy(picked = oi, score = if (oi == ansIdx) it.score + 1 else it.score) } }) {
                     Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(modifier = Modifier.size(24.dp).background(badgeCol.copy(alpha = 0.20f), CircleShape).border(1.dp, badgeCol.copy(alpha = 0.6f), CircleShape), contentAlignment = Alignment.Center) {
                             Text("${'A' + oi}", style = ObsidianTheme.Mono.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold), color = badgeCol)
@@ -348,7 +371,7 @@ fun InteractiveQuizCard(rawText: String, accentColor: Color) {
             }
             if (picked != null) {
                 if (expText.isNotBlank()) Text(expText, style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
-                Button(onClick = { if (idx + 1 < items.size) { idx++; picked = null } else done = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { if (idx + 1 < items.size) upd { it.copy(idx = it.idx + 1, picked = null) } else { upd { it.copy(done = true) }; QuizStateStore.record(ctx, topic, score, items.size) } }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                     Text(if (idx + 1 < items.size) "Next Question" else "View Score")
                 }
             }
