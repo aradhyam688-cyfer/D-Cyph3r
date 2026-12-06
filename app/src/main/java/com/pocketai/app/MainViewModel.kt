@@ -687,17 +687,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun handleFloatingScreenQuery(query: String, onAnswer: (String) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             val svc = PocketAccessibilityService.instance ?: run { onAnswer("Accessibility off"); return@launch }
-            val cfgF = _cloudConfig.value
-            if (cfgF.provider == CloudProvider.GEMINI && cfgF.apiKey.isNotBlank() && !_offlineOnly.value && isOnline()) {
-                svc.captureScreenJpegBase64()?.let { b64 -> onAnswer(CloudHelper.askGeminiMedia(cfgF.apiKey, cfgF.model, "Answer '$query' accurately based on this document/screen image. If text is Hindi/Devanagari, read it accurately and reply in clear Hinglish or English.", "image/jpeg", b64)); return@launch }
-            }
             var txt = svc.captureScreenOcr().ifBlank { svc.readFullScreenText(2200) }
             val qNum = Regex("""(?i)\b(?:q|question|no\.?)\s*(\d+)\b""").find(query)?.groupValues?.get(1)
-            if (qNum != null && !Regex("""(?i)\b$qNum\b""").containsMatchIn(txt)) {
-                for (dir in listOf("down", "down", "up", "up")) {
-                    svc.scroll(dir); delay(650L)
+            if (qNum != null && !Regex("""(?im)(?:^|\s)(?:q\.?\s*)?$qNum\s*[.):]""").containsMatchIn(txt)) {
+                val targetN = qNum.toIntOrNull() ?: 0
+                val visNums = Regex("""(?m)^\s*(?:Q\.?\s*)?(\d{1,3})\s*[.):]""").findAll(txt).mapNotNull { it.groupValues[1].toIntOrNull() }.toList()
+                val dir = if (visNums.isNotEmpty() && targetN < (visNums.minOrNull() ?: 0)) "up" else "down"
+                var prev = txt
+                for (step in 0 until 5) {
+                    svc.scroll(dir); svc.waitForScreenSettle(1400L)
                     val t = svc.captureScreenOcr().ifBlank { svc.readFullScreenText(2200) }
-                    if (Regex("""(?i)\b$qNum\b""").containsMatchIn(t)) { txt = t; break }
+                    if (t == prev) break
+                    prev = t; txt = t
+                    if (Regex("""(?im)(?:^|\s)(?:q\.?\s*)?$qNum\s*[.):]""").containsMatchIn(t)) break
+                }
+            }
+            val cfgF = _cloudConfig.value
+            if (cfgF.provider == CloudProvider.GEMINI && cfgF.apiKey.isNotBlank() && !_offlineOnly.value && isOnline()) {
+                for (turn in 0 until 3) {
+                    val b64 = svc.captureScreenJpegBase64() ?: break
+                    val ans = CloudHelper.askGeminiMedia(cfgF.apiKey, cfgF.model, "Answer '$query' accurately based on this document/screen image. If text is Hindi/Devanagari, read it accurately and reply in clear Hinglish or English. If the requested question/section is NOT on this page, reply ONLY with SCROLL_DOWN or SCROLL_UP based on whether it is further down or earlier up.", "image/jpeg", b64)
+                    val tr = ans.trim().uppercase()
+                    if (tr == "SCROLL_DOWN" || tr == "SCROLL_UP") {
+                        svc.scroll(if (tr == "SCROLL_UP") "up" else "down"); svc.waitForScreenSettle(1400L)
+                        continue
+                    }
+                    onAnswer(ans); return@launch
                 }
             }
             if (txt.length < 25) { onAnswer("Could not read text from this PDF/screen."); return@launch }
