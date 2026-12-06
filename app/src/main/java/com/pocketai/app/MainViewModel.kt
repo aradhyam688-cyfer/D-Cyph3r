@@ -207,6 +207,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             projFile().writeText(out.toString()); _activeProjectId.value = id; syncProjList(out)
         }
     }
+    fun saveHudAsNewProject(title: String, q: String, a: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val arr = readProjArr()
+            val id = java.util.UUID.randomUUID().toString().take(8)
+            val msgs = org.json.JSONArray()
+                .put(org.json.JSONObject().put("r", "You").put("t", q))
+                .put(org.json.JSONObject().put("r", "Assistant").put("t", a))
+            arr.put(org.json.JSONObject().put("id", id).put("name", title.take(36)).put("sys", "").put("msgs", msgs))
+            projFile().writeText(arr.toString())
+            loadProjects()
+        }
+    }
+
     fun newProject(name: String) {
         if (_activeProjectId.value.isNotBlank() && _messages.value.isNotEmpty()) saveCurrentProject(_projects.value.firstOrNull { it.id == _activeProjectId.value }?.name ?: "Saved")
         _activeProjectId.value = java.util.UUID.randomUUID().toString().take(8)
@@ -274,6 +287,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             CloudHelper.init(getApplication()); syncProjList(readProjArr()); refreshAnalyticsAndKb()
             WakeWordService.onWakeCommand = { cmd -> sendMessage(cmd) }
             PocketAccessibilityService.onFloatingQuery = { q, cb -> handleFloatingScreenQuery(q, cb) }
+            PocketAccessibilityService.onSaveToProject = { title, q, a -> saveHudAsNewProject(title, q, a) }
             if (_autoLoadLast.value) {
                 delay(1500L)
                 _recentModels.value.firstOrNull()?.let { loadModel(it.uri, it.name) }

@@ -114,6 +114,8 @@ class PocketAccessibilityService : AccessibilityService() {
             ).apply { gravity = Gravity.TOP or Gravity.END; x = 22; y = 260 }
 
             var showPanelRef: (() -> Unit)? = null
+            var lastHudQuery = ""
+            var lastHudAnswer = ""
             fun makeDraggable(v: View, onTap: () -> Unit) {
                 var sx = 0; var sy = 0; var tx = 0f; var ty = 0f; var moved = false
                 v.setOnTouchListener { _, ev ->
@@ -168,6 +170,12 @@ class PocketAccessibilityService : AccessibilityService() {
                     setTypeface(null, android.graphics.Typeface.BOLD)
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 }
+                val clrChip = TextView(this).apply {
+                    text = "Clear"; setTextColor(mutedTxt); textSize = 12f
+                    background = glassBg(pillFill, topBorder, 28f, 2)
+                    setPadding(20, 10, 20, 10)
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 0, 8, 0) }
+                }
                 val minChip = TextView(this).apply {
                     text = "Hide"
                     setTextColor(mutedTxt); textSize = 12f
@@ -175,11 +183,13 @@ class PocketAccessibilityService : AccessibilityService() {
                     setPadding(24, 10, 24, 10)
                     setOnClickListener { showPill() }
                 }
-                header.addView(title); header.addView(minChip)
+                clrChip.setOnClickListener { lastHudQuery = ""; lastHudAnswer = ""; input.setText(""); ansView.text = "Tap Summarize, Reply, Extract, or ask anything." }
+                header.addView(title); header.addView(clrChip); header.addView(minChip)
 
                 val chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, 12) }
                 val input = android.widget.EditText(this).apply {
                     hint = "Ask about screen or /command..."
+                    if (lastHudQuery.isNotBlank()) setText(lastHudQuery)
                     setTextColor(primaryTxt); setHintTextColor(mutedTxt); textSize = 13.5f
                     background = glassBg(pillFill, topBorder, 28f, 2)
                     setPadding(24, 16, 24, 16)
@@ -187,7 +197,7 @@ class PocketAccessibilityService : AccessibilityService() {
                 val ansView = TextView(this).apply {
                     setTextColor(primaryTxt); textSize = 13f
                     setPadding(18, 14, 18, 14)
-                    text = "Tap Summarize, Reply, Extract, or ask anything."
+                    text = if (lastHudAnswer.isNotBlank()) lastHudAnswer else "Tap Summarize, Reply, Extract, or ask anything."
                 }
                 val scroll = android.widget.ScrollView(this).apply {
                     background = glassBg(innerFill, Color.parseColor("#22FFFFFF"), 28f, 2)
@@ -195,6 +205,7 @@ class PocketAccessibilityService : AccessibilityService() {
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * 0.25f).toInt())
                 }
                 fun runHudQuery(q: String) {
+                    lastHudQuery = q
                     val cb = onFloatingQuery
                     if (cb == null) { ansView.text = "Open D-Cyph3r once to activate."; return }
                     wrap.visibility = View.GONE
@@ -213,7 +224,7 @@ class PocketAccessibilityService : AccessibilityService() {
                             return r.trim()
                         }
                         cb.invoke(q) { res ->
-                            Handler(Looper.getMainLooper()).post { wrap.visibility = View.VISIBLE; ansView.text = cleanHudMath(res) }
+                            Handler(Looper.getMainLooper()).post { wrap.visibility = View.VISIBLE; val cleaned = cleanHudMath(res); lastHudAnswer = cleaned; ansView.text = cleaned }
                         }
                         Handler(Looper.getMainLooper()).postDelayed({
                             if (wrap.visibility != View.VISIBLE) { wrap.visibility = View.VISIBLE; ansView.text = "Thinking..." }
@@ -251,7 +262,19 @@ class PocketAccessibilityService : AccessibilityService() {
                         android.widget.Toast.makeText(this@PocketAccessibilityService, "Copied!", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
-                btnRow.addView(askBtn); btnRow.addView(copyBtn)
+                                val projBtn = Button(this).apply {
+                    text = "+ Project"; isAllCaps = false; textSize = 13f; setTextColor(primaryTxt)
+                    background = glassBg(pillFill, accent, 32f, 2)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.1f).apply { setMargins(4, 0, 4, 0) }
+                    setOnClickListener {
+                        if (lastHudAnswer.isBlank()) { android.widget.Toast.makeText(this@PocketAccessibilityService, "Ask a question first", android.widget.Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+                        val cb = onSaveToProject
+                        if (cb == null) { android.widget.Toast.makeText(this@PocketAccessibilityService, "Open D-Cyph3r once", android.widget.Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+                        cb.invoke(lastHudQuery.ifBlank { "HUD Note" }, lastHudQuery.ifBlank { "Screen query" }, lastHudAnswer)
+                        android.widget.Toast.makeText(this@PocketAccessibilityService, "Saved to New Project!", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+                btnRow.addView(askBtn); btnRow.addView(copyBtn); btnRow.addView(projBtn)
                 panel.addView(header); panel.addView(chipRow); panel.addView(input); panel.addView(btnRow); panel.addView(scroll)
                 wrap.addView(panel)
                 runCatching { wm.updateViewLayout(wrap, lp) }
@@ -1183,6 +1206,7 @@ class PocketAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile var instance: PocketAccessibilityService? = null
             private set
-        @Volatile var onFloatingQuery: ((String, (String) -> Unit) -> Unit)? = null
+        @Volatile var onSaveToProject: ((String, String, String) -> Unit)? = null
+        var onFloatingQuery: ((String, (String) -> Unit) -> Unit)? = null
     }
 }
