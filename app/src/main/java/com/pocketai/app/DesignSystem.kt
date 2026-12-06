@@ -244,15 +244,39 @@ fun ParamStepperCard(label: String, valueText: String, accentColor: Color, onMin
     }
 }
 
+private fun normalizeCodeFences(raw: String): String {
+    if (raw.contains("```")) return raw
+    val lines = raw.lines()
+    val out = mutableListOf<String>()
+    val buf = mutableListOf<String>()
+    fun flush() {
+        val nonBlank = buf.count { it.isNotBlank() }
+        val looksCode = buf.any { l -> listOf("{", "}", ";", "import ", "package ", "fun ", "def ", "class ").any { l.contains(it) } }
+        if (nonBlank >= 2 && looksCode) {
+            out.add("```code")
+            buf.forEach { out.add(it.removePrefix("    ").removePrefix("\t")) }
+            out.add("```")
+        } else out.addAll(buf)
+        buf.clear()
+    }
+    for (ln in lines) {
+        if (ln.startsWith("    ") || ln.startsWith("\t") || (ln.isBlank() && buf.isNotEmpty())) buf.add(ln)
+        else { if (buf.isNotEmpty()) flush(); out.add(ln) }
+    }
+    if (buf.isNotEmpty()) flush()
+    return out.joinToString("\n")
+}
+
 @Composable
 fun FormattedMessageView(rawText: String, accentColor: Color, fontSizeSp: Int) {
+    val normText = remember(rawText) { normalizeCodeFences(rawText) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val fenceRe = remember { Regex("```([a-zA-Z0-9_+.-]*)\\s*\\n([\\s\\S]*?)```") }
-    val matches = remember(rawText) { fenceRe.findAll(rawText).toList() }
+    val matches = remember(rawText) { fenceRe.findAll(normText).toList() }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         var cursor = 0
         for (m in matches) {
-            val prose = rawText.substring(cursor, m.range.first).trim()
+            val prose = normText.substring(cursor, m.range.first).trim()
             if (prose.isNotBlank()) RichProseBlock(prose, accentColor, fontSizeSp)
             val lang = m.groupValues[1].ifBlank { "code" }
             val code = m.groupValues[2].trimEnd()
@@ -275,7 +299,7 @@ fun FormattedMessageView(rawText: String, accentColor: Color, fontSizeSp: Int) {
             }
             cursor = m.range.last + 1
         }
-        val tail = rawText.substring(cursor).trim()
+        val tail = normText.substring(cursor).trim()
         if (tail.isNotBlank()) RichProseBlock(tail, accentColor, fontSizeSp)
     }
 }

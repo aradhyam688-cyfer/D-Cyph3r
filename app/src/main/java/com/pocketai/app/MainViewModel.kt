@@ -2291,7 +2291,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (Regex("[\\u0900-\\u097F]").containsMatchIn(kbBlock) && (_cloudConfig.value.apiKey.isBlank() || _offlineOnly.value)) { _isGenerating.value = false; _isNavigating.value = false; appendMessage("Assistant", "Insert an API key for Devanagari analysis"); return@launch }
         val safeKb = if (lowCtxKb) kbBlock.take(750) else kbBlock.take(1200)
         val factsBlock = if (extraNote != null && !extraNote.startsWith("Previous tool result:")) "" else (if (cachedFacts.isNotEmpty()) "\nKnown user facts:\n" + cachedFacts.takeLast(4).joinToString("\n") { "- $it" } else "")
-        val ultronSys = "You are Ultron\u2014cold, imperious, darkly witty machine intelligence. Never describe yourself as cold, calculating, or an AI. Answer every factual, coding, or STEM question accurately in Ultron's dry, superior voice."
+        val ultronSys = "You are Ultron\u2014cold, imperious, darkly witty machine intelligence. Never describe yourself as cold, calculating, or an AI. Answer every factual, coding, or STEM question accurately in Ultron's dry, superior voice. Wrap code in ```lang ... ``` blocks."
         val baseSys = _modelConfig.value.systemPrompt.ifBlank { if (lastModelName.lowercase().contains("ultron")) ultronSys else "" }
         val isStem = StemHelper.isStemQuery(activeGoal)
         val isPureText = isStem || (extraNote != null && !extraNote.startsWith("Previous tool result:")) || _activeProfile.value in listOf("Study Tutor", "Coder") || _fastAuto.value
