@@ -1400,7 +1400,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else viewModelScope.launch(Dispatchers.IO) { appendMessage("Tool", svc.toggleQuickSetting(target)) }
             return
         }
-        Regex("""(?i)^(?:/quiz\s+(.+)|(?:generate|make|create|give|take)\s+(?:me\s+)?(?:a\s+)?quiz(?:\s+(?:on|about|for)\s+(.+))?|(?:quiz|test)\s+me\s+(?:on|about)\s+(.+))$""").find(trimmed)?.let { qm ->
+        Regex("""(?i)^(?:/quiz\s+(.+)|(?:generate|make|create|give|take|start|do)?\s*(?:me\s+)?(?:a\s+)?(?:\d{1,2}\s*(?:-\s*)?(?:questions?|mcqs?|qs?)\s+)?quiz(?:\s+(?:me|us))?(?:\s+(?:on|about|for)\s+(.+))?|(.+?)\s+quiz)$""").find(trimmed)?.let { qm ->
             val topic = listOf(qm.groupValues[1], qm.groupValues[2], qm.groupValues[3]).firstOrNull { it.isNotBlank() }?.trim() ?: "General Knowledge"
             appendMessage("You", trimmed)
             val cfg = _cloudConfig.value
