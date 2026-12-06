@@ -1413,7 +1413,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val qPrompt = if (useCloud) {
                     "Create a $qCount-question multiple-choice quiz on '$topic'. Output ONLY a valid JSON array of $qCount objects with keys: q (string), opts (array of 4 short strings), ans (integer 0..3), exp (1 short sentence). Use plain Unicode math (no LaTeX). No markdown fences."
                 } else {
-                    "Write $qCount short MCQs on '$topic' using plain text (no LaTeX). Follow this EXACT format for each:\nQ: <question>\nA: <opt1>\nB: <opt2>\nC: <opt3>\nD: <opt4>\nANS: <A|B|C|D>\nEXP: <1 short sentence>"
+                    "Follow this EXACT MCQ template (no Python, no extra intro):\nQ: Example question?\nA: Option one\nB: Option two\nC: Option three\nD: Option four\nANS: C\nEXP: Right: Option three is correct. Wrong: Others are incorrect.\n\nWrite $qCount factual MCQs on '$topic':"
                 }
                 var raw = ""
                 if (useCloud) {
