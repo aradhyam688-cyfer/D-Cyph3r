@@ -283,10 +283,11 @@ private fun normalizeCodeFences(raw: String): String {
 fun InteractiveQuizCard(rawText: String, accentColor: Color) {
     if (rawText.trim() == "[QUIZ_LOADING]") {
         val inf = rememberInfiniteTransition(label = "qload")
-        val a by inf.animateFloat(0.45f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "qa")
-        ObsidianCard(radius = 20.dp, glowColor = accentColor) {
-            Box(modifier = Modifier.fillMaxWidth().height(110.dp), contentAlignment = Alignment.Center) {
-                Text("Generating AI-generated quiz...", style = MaterialTheme.typography.bodyMedium, color = ObsidianTheme.TextPrimary.copy(alpha = a))
+        val a by inf.animateFloat(0.45f, 1f, infiniteRepeatable(tween(850), RepeatMode.Reverse), label = "qa")
+        ObsidianCard(radius = 20.dp, bg = ObsidianTheme.Bg, glowColor = accentColor) {
+            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Building AI Quiz...", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = ObsidianTheme.TextPrimary.copy(alpha = a))
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth(0.65f).height(4.dp).clip(RoundedCornerShape(4.dp)), color = accentColor, trackColor = Color(0x22FFFFFF))
             }
         }
         return
@@ -310,41 +311,45 @@ fun InteractiveQuizCard(rawText: String, accentColor: Color) {
     var score by remember(jsonStr) { mutableStateOf(0) }
     var done by remember(jsonStr) { mutableStateOf(false) }
 
-    ObsidianCard(radius = 20.dp, glowColor = accentColor) {
+    ObsidianCard(radius = 20.dp, bg = ObsidianTheme.Bg, glowColor = accentColor) {
         if (done) {
-            Text("Quiz Complete!", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = ObsidianTheme.TextPrimary)
-            Text("Score: $score / ${items.size}", style = ObsidianTheme.Mono.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold), color = accentColor)
-            Button(onClick = { idx = 0; picked = null; score = 0; done = false }, modifier = Modifier.fillMaxWidth()) { Text("Retry Quiz") }
+            val pct = (score * 100) / items.size.coerceAtLeast(1)
+            val badge = when { pct >= 80 -> "Mastered"; pct >= 50 -> "Good Run"; else -> "Keep Practicing" }
+            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Quiz Complete", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = ObsidianTheme.TextPrimary)
+                CircularKeyGauge(score, items.size, accentColor, size = 84.dp)
+                Surface(color = accentColor.copy(alpha = 0.16f), shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f))) {
+                    Text("$pct% • $badge", modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = accentColor)
+                }
+                Button(onClick = { idx = 0; picked = null; score = 0; done = false }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) { Text("Retry Quiz") }
+            }
         } else {
             val (meta, opts) = items[idx]
             val qText = meta[0]; val ansIdx = meta[1].toIntOrNull() ?: 0; val expText = meta[2]
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Question ${idx + 1}/${items.size}", style = MaterialTheme.typography.labelSmall, color = accentColor)
-                Text("Score: $score", style = ObsidianTheme.Mono, color = ObsidianTheme.Muted)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Question ${idx + 1} of ${items.size}", style = MaterialTheme.typography.labelSmall, color = accentColor)
+                Text("$score pts", style = ObsidianTheme.Mono, color = ObsidianTheme.Muted)
             }
+            LinearProgressIndicator(progress = { (idx + 1f) / items.size }, modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)), color = accentColor, trackColor = Color(0x22FFFFFF))
             Text(qText, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = ObsidianTheme.TextPrimary)
             opts.forEachIndexed { oi, opt ->
                 val isPick = picked == oi; val isAns = oi == ansIdx
-                val bg = when {
-                    picked == null -> ObsidianTheme.Pill
-                    isAns -> Color(0x334ADE80)
-                    isPick -> Color(0x33EF4444)
-                    else -> ObsidianTheme.Pill
-                }
-                val br = when {
-                    picked == null -> ObsidianTheme.TopLitBorder
-                    isAns -> Brush.linearGradient(listOf(Color(0xFF4ADE80), Color(0xFF4ADE80)))
-                    isPick -> Brush.linearGradient(listOf(Color(0xFFEF4444), Color(0xFFEF4444)))
-                    else -> ObsidianTheme.TopLitBorder
-                }
-                Surface(color = bg, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, br), modifier = Modifier.fillMaxWidth().clickable(enabled = picked == null) { picked = oi; if (oi == ansIdx) score++ }) {
-                    Text("${'A' + oi}. $opt", modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), style = MaterialTheme.typography.bodySmall, color = ObsidianTheme.TextPrimary)
+                val bg = when { picked == null -> ObsidianTheme.Pill; isAns -> Color(0x2B4ADE80); isPick -> Color(0x2BEF4444); else -> ObsidianTheme.Pill }
+                val badgeCol = when { picked == null -> accentColor; isAns -> Color(0xFF4ADE80); isPick -> Color(0xFFEF4444); else -> ObsidianTheme.Muted }
+                val br = when { picked == null -> ObsidianTheme.TopLitBorder; isAns -> Brush.linearGradient(listOf(Color(0xFF4ADE80), Color(0xFF4ADE80))); isPick -> Brush.linearGradient(listOf(Color(0xFFEF4444), Color(0xFFEF4444))); else -> ObsidianTheme.TopLitBorder }
+                Surface(color = bg, shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, br), modifier = Modifier.fillMaxWidth().clickable(enabled = picked == null) { picked = oi; if (oi == ansIdx) score++ }) {
+                    Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(modifier = Modifier.size(24.dp).background(badgeCol.copy(alpha = 0.20f), CircleShape).border(1.dp, badgeCol.copy(alpha = 0.6f), CircleShape), contentAlignment = Alignment.Center) {
+                            Text("${'A' + oi}", style = ObsidianTheme.Mono.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold), color = badgeCol)
+                        }
+                        Text(opt, style = MaterialTheme.typography.bodySmall, color = ObsidianTheme.TextPrimary, modifier = Modifier.weight(1f))
+                    }
                 }
             }
             if (picked != null) {
                 if (expText.isNotBlank()) Text(expText, style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
-                Button(onClick = { if (idx + 1 < items.size) { idx++; picked = null } else done = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (idx + 1 < items.size) "Next Question" else "See Score")
+                Button(onClick = { if (idx + 1 < items.size) { idx++; picked = null } else done = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(if (idx + 1 < items.size) "Next Question" else "View Score")
                 }
             }
         }
