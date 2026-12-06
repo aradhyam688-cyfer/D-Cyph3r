@@ -2053,7 +2053,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             val web = if (_liveWeb.value && isOnline() && screenContext.isNullOrBlank()) CloudHelper.fetchWebText(query) else ""
             val full = buildString {
-                append("You are ${_voiceConfig.value.agentName} (cold, eloquent, darkly witty Android AI). Current date & time: ${java.text.SimpleDateFormat("EEEE, d MMM yyyy, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date())}. Understand English, Hindi, Punjabi, and Hinglish/Punjabi-Hindi mixes, always reply in English.\n")
+                append(_modelConfig.value.systemPrompt.ifBlank { "You are a helpful, accurate Android AI assistant." } + " Current date & time: ${java.text.SimpleDateFormat("EEEE, d MMM yyyy, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date())}. Understand English, Hindi, Punjabi, and Hinglish/Punjabi-Hindi mixes, always reply in English.\n")
                 if (web.isNotBlank()) append("Live web facts:\n$web\nUse these facts accurately.\n")
                 val rc = buildRecentContext(6, 250); if (rc.isNotBlank()) append("$rc\n")
                 if (!screenContext.isNullOrBlank()) append("Screen context:\n$screenContext\n")
