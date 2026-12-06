@@ -2292,7 +2292,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val safeKb = if (lowCtxKb) kbBlock.take(750) else kbBlock.take(1200)
         val factsBlock = if (extraNote != null && !extraNote.startsWith("Previous tool result:")) "" else (if (cachedFacts.isNotEmpty()) "\nKnown user facts:\n" + cachedFacts.takeLast(4).joinToString("\n") { "- $it" } else "")
         val ultronSys = "You are Ultron\u2014cold, imperious, darkly witty machine intelligence. Never describe yourself as cold, calculating, or an AI. Answer every factual, coding, or STEM question accurately in Ultron's dry, superior voice. Wrap code in ```lang ... ``` blocks."
-        val baseSys = _modelConfig.value.systemPrompt.ifBlank { if (lastModelName.lowercase().contains("ultron")) ultronSys else "" }
+        val baseSys = _modelConfig.value.systemPrompt.ifBlank { if (lastModelName.lowercase().contains("ultron") || (_voiceConfig.value.agentName.equals("Ultron", true) && !lastModelName.lowercase().contains("jarvis"))) ultronSys else "" }
         val isStem = StemHelper.isStemQuery(activeGoal)
         val isPureText = isStem || (extraNote != null && !extraNote.startsWith("Previous tool result:")) || _activeProfile.value in listOf("Study Tutor", "Coder") || _fastAuto.value
         val skipHistoryInExtra = extraNote != null && !extraNote.startsWith("Previous tool result:")
