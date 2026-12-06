@@ -183,7 +183,6 @@ class PocketAccessibilityService : AccessibilityService() {
                     setPadding(24, 10, 24, 10)
                     setOnClickListener { showPill() }
                 }
-                clrChip.setOnClickListener { lastHudQuery = ""; lastHudAnswer = ""; input.setText(""); ansView.text = "Tap Summarize, Reply, Extract, or ask anything." }
                 header.addView(title); header.addView(clrChip); header.addView(minChip)
 
                 val chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, 12) }
@@ -194,20 +193,54 @@ class PocketAccessibilityService : AccessibilityService() {
                     background = glassBg(pillFill, topBorder, 28f, 2)
                     setPadding(24, 16, 24, 16)
                 }
-                val ansView = TextView(this).apply {
-                    setTextColor(primaryTxt); textSize = 13f
-                    setPadding(18, 14, 18, 14)
-                    text = if (lastHudAnswer.isNotBlank()) lastHudAnswer else "Tap Summarize, Reply, Extract, or ask anything."
+                val ansContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(14, 12, 14, 12) }
+                fun renderHudAnswer(raw: String) {
+                    ansContainer.removeAllViews()
+                    if (raw.isBlank()) {
+                        ansContainer.addView(TextView(this).apply { text = "Tap Summarize, Reply, Extract, or ask anything."; setTextColor(mutedTxt); textSize = 13f })
+                        return
+                    }
+                    val fence = Regex("```([a-zA-Z0-9_+.-]*)\\s*\\n([\\s\\S]*?)```")
+                    val ms = fence.findAll(raw).toList()
+                    var cur = 0
+                    fun addProse(pTxt: String) {
+                        if (pTxt.isBlank()) return
+                        ansContainer.addView(TextView(this).apply { text = cleanHudMath(pTxt); setTextColor(primaryTxt); textSize = 13f; setPadding(4, 4, 4, 8) })
+                    }
+                    for (m in ms) {
+                        addProse(raw.substring(cur, m.range.first))
+                        val lang = m.groupValues[1].ifBlank { "code" }
+                        val code = m.groupValues[2].trimEnd()
+                        val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = glassBg(Color.parseColor("#FF08070D"), topBorder, 24f, 2); setPadding(14, 10, 14, 10) }
+                        val hd = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                        hd.addView(TextView(this).apply { text = lang; setTextColor(accent); textSize = 11f; typeface = android.graphics.Typeface.MONOSPACE; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) })
+                        hd.addView(TextView(this).apply {
+                            text = "Copy"; setTextColor(primaryTxt); textSize = 11f; background = glassBg(pillFill, topBorder, 18f, 1); setPadding(16, 4, 16, 4)
+                            setOnClickListener {
+                                (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("D-Cyph3r Code", code))
+                                android.widget.Toast.makeText(this@PocketAccessibilityService, "Code copied!", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        })
+                        val hScroll = android.widget.HorizontalScrollView(this).apply {
+                            addView(TextView(this@PocketAccessibilityService).apply { text = code; setTextColor(Color.parseColor("#E2E8F0")); textSize = 11.5f; typeface = android.graphics.Typeface.MONOSPACE; setPadding(0, 8, 0, 4) })
+                        }
+                        card.addView(hd); card.addView(hScroll)
+                        ansContainer.addView(card)
+                        cur = m.range.last + 1
+                    }
+                    addProse(raw.substring(cur))
                 }
+                renderHudAnswer(lastHudAnswer)
                 val scroll = android.widget.ScrollView(this).apply {
                     background = glassBg(innerFill, Color.parseColor("#22FFFFFF"), 28f, 2)
-                    addView(ansView)
+                    addView(ansContainer)
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * 0.25f).toInt())
                 }
+                clrChip.setOnClickListener { lastHudQuery = ""; lastHudAnswer = ""; input.setText(""); renderHudAnswer("") }
                 fun runHudQuery(q: String) {
                     lastHudQuery = q
                     val cb = onFloatingQuery
-                    if (cb == null) { ansView.text = "Open D-Cyph3r once to activate."; return }
+                    if (cb == null) { renderHudAnswer("Open D-Cyph3r once to activate."); return }
                     wrap.visibility = View.GONE
                     Handler(Looper.getMainLooper()).postDelayed({
                         fun cleanHudMath(t: String): String {
@@ -224,10 +257,10 @@ class PocketAccessibilityService : AccessibilityService() {
                             return r.trim()
                         }
                         cb.invoke(q) { res ->
-                            Handler(Looper.getMainLooper()).post { wrap.visibility = View.VISIBLE; val cleaned = cleanHudMath(res); lastHudAnswer = cleaned; ansView.text = cleaned }
+                            Handler(Looper.getMainLooper()).post { wrap.visibility = View.VISIBLE; lastHudAnswer = res; renderHudAnswer(res) }
                         }
                         Handler(Looper.getMainLooper()).postDelayed({
-                            if (wrap.visibility != View.VISIBLE) { wrap.visibility = View.VISIBLE; ansView.text = "Thinking..." }
+                            if (wrap.visibility != View.VISIBLE) { wrap.visibility = View.VISIBLE; renderHudAnswer("Thinking...") }
                         }, 1800L)
                     }, 220L)
                 }
@@ -258,7 +291,7 @@ class PocketAccessibilityService : AccessibilityService() {
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(6, 0, 4, 0) }
                     setOnClickListener {
                         (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                            .setPrimaryClip(android.content.ClipData.newPlainText("D-Cyph3r", ansView.text.toString()))
+                            .setPrimaryClip(android.content.ClipData.newPlainText("D-Cyph3r", lastHudAnswer))
                         android.widget.Toast.makeText(this@PocketAccessibilityService, "Copied!", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }

@@ -216,7 +216,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .put(org.json.JSONObject().put("r", "Assistant").put("t", a))
             arr.put(org.json.JSONObject().put("id", id).put("name", title.take(36)).put("sys", "").put("msgs", msgs))
             projFile().writeText(arr.toString())
-            loadProjects()
+            _projects.value = _projects.value + ChatProject(id, title.take(36), 2)
         }
     }
 
