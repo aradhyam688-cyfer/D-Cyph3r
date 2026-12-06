@@ -701,21 +701,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun handleFloatingScreenQuery(query: String, onAnswer: (String) -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
             val svc = PocketAccessibilityService.instance ?: run { onAnswer("Accessibility off"); return@launch }
-            var txt = svc.captureScreenOcr().ifBlank { svc.readFullScreenText(2200) }
-            val qNum = Regex("""(?i)\b(?:q|question|no\.?)\s*(\d+)\b""").find(query)?.groupValues?.get(1)
-            if (qNum != null && !Regex("""(?im)(?:^|\s)(?:q\.?\s*)?$qNum\s*[.):]""").containsMatchIn(txt)) {
-                val targetN = qNum.toIntOrNull() ?: 0
-                val visNums = Regex("""(?m)^\s*(?:Q\.?\s*)?(\d{1,3})\s*[.):]""").findAll(txt).mapNotNull { it.groupValues[1].toIntOrNull() }.toList()
-                val dir = if (visNums.isNotEmpty() && targetN < (visNums.minOrNull() ?: 0)) "up" else "down"
-                var prev = txt
-                for (step in 0 until 5) {
-                    svc.scroll(dir); svc.waitForScreenSettle(1400L)
-                    val t = svc.captureScreenOcr().ifBlank { svc.readFullScreenText(2200) }
-                    if (t == prev) break
-                    prev = t; txt = t
-                    if (Regex("""(?im)(?:^|\s)(?:q\.?\s*)?$qNum\s*[.):]""").containsMatchIn(t)) break
-                }
-            }
             val cfgF = _cloudConfig.value
             if (cfgF.provider == CloudProvider.GEMINI && cfgF.apiKey.isNotBlank() && !_offlineOnly.value && isOnline()) {
                 for (turn in 0 until 3) {
@@ -727,6 +712,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         continue
                     }
                     onAnswer(ans); return@launch
+                }
+            }
+            var txt = svc.captureScreenOcr().ifBlank { svc.readFullScreenText(2200) }
+            val qNum = Regex("""(?i)\b(?:q|question|no\.?)\s*(\d+)\b""").find(query)?.groupValues?.get(1)
+            val qHitRe = if (qNum != null) Regex("""(?im)(?:^|\s)(?:q\.?\s*$qNum\b|$qNum\s*[.):])""") else null
+            if (qHitRe != null && !qHitRe.containsMatchIn(txt)) {
+                val targetN = qNum!!.toIntOrNull() ?: 0
+                val visNums = Regex("""(?m)^\s*(?:Q\.?\s*(\d{1,3})\b|(\d{1,3})\s*[.):])""").findAll(txt).mapNotNull { (it.groupValues[1].ifBlank { it.groupValues[2] }).toIntOrNull() }.toList()
+                val dir = if (visNums.isNotEmpty() && targetN < (visNums.minOrNull() ?: 0)) "up" else "down"
+                var prev = txt
+                for (step in 0 until 5) {
+                    svc.scroll(dir); svc.waitForScreenSettle(1400L)
+                    val t = svc.captureScreenOcr().ifBlank { svc.readFullScreenText(2200) }
+                    if (t == prev) break
+                    prev = t; txt = t
+                    if (qHitRe.containsMatchIn(t)) break
                 }
             }
             if (txt.length < 25) { onAnswer("Could not read text from this PDF/screen."); return@launch }

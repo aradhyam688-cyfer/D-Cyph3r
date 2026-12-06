@@ -200,7 +200,7 @@ class PocketAccessibilityService : AccessibilityService() {
                                 .replace("\\left", "").replace("\\right", "")
                                 .replace("\\{", "{").replace("\\}", "}")
                                 .replace("\\tau", "τ").replace("\\omega", "ω").replace("\\theta", "θ")
-                                .replace("\\pi", "π").replace("\\cdot", "·").replace("\\times", "×").replace("\\div", "÷")
+                                .replace("\\pi", "π").replace("\\cdot", "·").replace("\\times", "×").replace("\\div", "÷").replace("\\in ", "∈ ").replace("\\infty", "∞").replace("\\ge", "≥").replace("\\le", "≤").replace("\\implies", "⇒")
                                 .replace("^{2}", "²").replace("^{3}", "³").replace("^2", "²").replace("^3", "³")
                                 .replace(Regex("\\text\\{([^}]*)\\}"), "$1")
                                 .replace(Regex("\\sqrt\\{([^}]*)\\}"), "√($1)")
