@@ -1423,8 +1423,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     runCatching { llamaHelper.stopPrediction(); delay(250L) }
                     val buf = StringBuilder(); val doneSig = kotlinx.coroutines.CompletableDeferred<Unit>()
                     val j = launch { _llmFlow.collect { ev -> when (ev) { is LlamaHelper.LLMEvent.Ongoing -> buf.append(ev.word); is LlamaHelper.LLMEvent.Done, is LlamaHelper.LLMEvent.Error -> doneSig.complete(Unit); else -> {} } } }
-                    runCatching { runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }; llamaHelper.predict("<|im_start|>user\n$qPrompt<|im_end|>\n<|im_start|>assistant\n"); kotlinx.coroutines.withTimeoutOrNull(45000L) { doneSig.await() } }
-                    j.cancel(); suppressMainLlmCollector = false; raw = buf.toString()
+                    runCatching { runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }; llamaHelper.predict("<|im_start|>user\n$qPrompt<|im_end|>\n<|im_start|>assistant\nQ: "); kotlinx.coroutines.withTimeoutOrNull(45000L) { doneSig.await() } }
+                    j.cancel(); suppressMainLlmCollector = false; raw = "Q: " + buf.toString()
                 }
                 var jsonMatch = Regex("\\[[\\s\\S]*\\]").find(raw)?.value.orEmpty()
                 var valid = runCatching { org.json.JSONArray(jsonMatch).length() > 0 }.getOrDefault(false)
@@ -1470,8 +1470,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     runCatching { llamaHelper.stopPrediction(); delay(250L) }
                     val buf = StringBuilder(); val doneSig = kotlinx.coroutines.CompletableDeferred<Unit>()
                     val j = launch { _llmFlow.collect { ev -> when (ev) { is LlamaHelper.LLMEvent.Ongoing -> buf.append(ev.word); is LlamaHelper.LLMEvent.Done, is LlamaHelper.LLMEvent.Error -> doneSig.complete(Unit); else -> {} } } }
-                    runCatching { runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }; llamaHelper.predict("<|im_start|>user\n$qPrompt<|im_end|>\n<|im_start|>assistant\n"); kotlinx.coroutines.withTimeoutOrNull(45000L) { doneSig.await() } }
-                    j.cancel(); suppressMainLlmCollector = false; raw = buf.toString()
+                    runCatching { runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }; llamaHelper.predict("<|im_start|>user\n$qPrompt<|im_end|>\n<|im_start|>assistant\nQ: "); kotlinx.coroutines.withTimeoutOrNull(45000L) { doneSig.await() } }
+                    j.cancel(); suppressMainLlmCollector = false; raw = "Q: " + buf.toString()
                 }
                 var jsonMatch = Regex("\\[[\\s\\S]*\\]").find(raw)?.value.orEmpty()
                 var valid = runCatching { org.json.JSONArray(jsonMatch).length() > 0 }.getOrDefault(false)
