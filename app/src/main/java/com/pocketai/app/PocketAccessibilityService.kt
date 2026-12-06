@@ -549,19 +549,28 @@ class PocketAccessibilityService : AccessibilityService() {
         return if (ok) "Tapped [${match.key}] \"${match.value.first.take(40)}\"" else "Failed to tap \"${match.value.first.take(40)}\""
     }
 
-    fun tapOrdinal(oneBasedIndex: Int): String? {
+    fun tapOrdinal(oneBasedIndex: Int, seen: MutableSet<String>? = null): String? {
         val rect = Rect()
-        val candidates = nodeMap.entries.filter { (_, pair) ->
+        val dm = resources.displayMetrics
+        val minW = (dm.widthPixels * 0.70f).toInt()
+        val cards = mutableListOf<Triple<String, AccessibilityNodeInfo, String>>()
+        val localDedup = HashSet<String>()
+        for ((_, pair) in nodeMap) {
             val (label, node) = pair
             node.getBoundsInScreen(rect)
-            !node.isEditable &&
-                label.length >= 12 &&
-                rect.height() >= 120 &&
-                rect.top >= 220
+            if (!node.isEditable && label.length >= 15 && rect.height() >= 140 && rect.width() >= minW && rect.top >= 320) {
+                val key = label.take(28).lowercase().trim()
+                if (localDedup.add(key)) cards.add(Triple(label, node, key))
+            }
         }
-        val chosen = candidates.getOrNull(oneBasedIndex - 1) ?: return null
-        val ok = chosen.value.second.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        val preview = chosen.value.first.take(35)
+        val targetEntry = if (seen != null) {
+            cards.forEach { seen.add(it.third) }
+            if (seen.size < oneBasedIndex) return null
+            val targetKey = seen.elementAt(oneBasedIndex - 1)
+            cards.firstOrNull { it.third == targetKey } ?: return null
+        } else cards.getOrNull(oneBasedIndex - 1) ?: return null
+        val ok = targetEntry.second.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        val preview = targetEntry.first.take(35)
         return if (ok) "Tapped #$oneBasedIndex \"$preview\"" else "Failed to tap #$oneBasedIndex"
     }
 
