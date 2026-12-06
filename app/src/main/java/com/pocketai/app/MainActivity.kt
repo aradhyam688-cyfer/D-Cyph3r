@@ -462,7 +462,18 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                                 }
                             }
                         }
-                        Text("Changelog", style = MaterialTheme.typography.titleMedium, color = ObsidianTheme.Muted)
+                                            TimelineVersionCard(
+                        "Quick Guide",
+                        "How Local, Cloud, HUD & Automation work",
+                        listOf(
+                            "Routing: Fast rules run first (0ms) -> Local Ultron GGUF offline -> Cloud (Gemini/OpenAI/Claude) for /cloud, /council, or Vision when online.",
+                            "Floating HUD: Drag ✦ D-Cyph3r anywhere; use Summarize / Reply / Extract, 'solve question N' (auto-scrolls up/down), Paste into any app, or + Project to save.",
+                            "Hybrid Automation: Uses Accessibility + loop guard + paste fallback, escalating to Gemini Vision (online) or ML Kit OCR (offline) with persistent coordinate caching.",
+                            "Macros & System: Save commands with '/macro save <name>' for <1s 1-tap replay in Tools. Say 'turn on wifi/bluetooth/hotspot/dnd' to toggle Quick Settings."
+                        ),
+                        Color(0xFF22D3EE)
+                    )
+                    Text("Changelog", style = MaterialTheme.typography.titleMedium, color = ObsidianTheme.Muted)
                         TimelineVersionCard("v3.4", "Hybrid Automation, Macros & Glass Studio", listOf("3-tier fallback: Cache -> Gemini Vision -> Offline OCR + Local", "Instant /macro save, list, del & 1-word replay (<1s)", "1st-10th cross-scroll ordinal tapping", "Theme Studio: Glass Opacity, Border Glow & Dual Aurora"), accentColor, defaultOpen = true)
                         TimelineVersionCard("v3.3", "LLM Council, Gemini Vision & Obsidian UI", listOf("3-stage /council across Local + Gemini + OpenAI + Claude", "Gemini Vision direct PDF/screen/camera reading", "Live 60s RPM Cooldown Bar + Pacific Time daily quota"), Color(0xFFEC4899))
                         TimelineVersionCard("v3.2", "Task Projects, STEM Engine & Wake Service", listOf("Multi-project chat switcher in Tools tab", "StemHelper exact math & molar mass solver", "Background WakeWordService + voice contact selection"), Color(0xFF22D3EE))
