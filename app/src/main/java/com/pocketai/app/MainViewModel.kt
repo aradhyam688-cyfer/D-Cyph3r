@@ -1299,7 +1299,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 |• Device: ${_ramTemp.value}
                 |
                 |[Commands]
-                |• /help, /remember <fact>, /cloud <question>, /council <question>, /research <topic>
+                |• /help, /macro save <name>, /remember <fact>, /cloud <question>, /council <question>, /research <topic>
                 |• Email: "write an email to x@y.com about <topic>", "think and email...", "summarise my latest email", "summarise this email"
                 |• Notifications: "summarise notifications"
                 |• "call mamma" (asks WhatsApp or Phone)

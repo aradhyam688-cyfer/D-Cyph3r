@@ -463,7 +463,8 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                             }
                         }
                         Text("Changelog", style = MaterialTheme.typography.titleMedium, color = ObsidianTheme.Muted)
-                        TimelineVersionCard("v3.3", "LLM Council, Gemini Vision & Obsidian UI", listOf("3-stage /council across Local + Gemini + OpenAI + Claude", "Gemini Vision direct PDF/screen/camera reading", "Live 60s RPM Cooldown Bar + Pacific Time daily quota"), accentColor, defaultOpen = true)
+                        TimelineVersionCard("v3.4", "Hybrid Automation, Macros & Glass Studio", listOf("3-tier fallback: Cache -> Gemini Vision -> Offline OCR + Local", "Instant /macro save, list, del & 1-word replay (<1s)", "1st-10th cross-scroll ordinal tapping", "Theme Studio: Glass Opacity, Border Glow & Dual Aurora"), accentColor, defaultOpen = true)
+                        TimelineVersionCard("v3.3", "LLM Council, Gemini Vision & Obsidian UI", listOf("3-stage /council across Local + Gemini + OpenAI + Claude", "Gemini Vision direct PDF/screen/camera reading", "Live 60s RPM Cooldown Bar + Pacific Time daily quota"), Color(0xFFEC4899))
                         TimelineVersionCard("v3.2", "Task Projects, STEM Engine & Wake Service", listOf("Multi-project chat switcher in Tools tab", "StemHelper exact math & molar mass solver", "Background WakeWordService + voice contact selection"), Color(0xFF22D3EE))
                         TimelineVersionCard("v3.1", "Ultron Voice DSP, /research & Live Web", listOf("Ultron metallic DSP + Mix (EN/HI/PA) normalizer", "WhatsApp PDF/link automation & Call router", "Live Web facts & categorized /help"), Color(0xFFA78BFA))
                     }
