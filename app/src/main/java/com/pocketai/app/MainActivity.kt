@@ -530,7 +530,14 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                         Text(if (msg.role == "Assistant") voiceCfg.agentName else msg.role, style = MaterialTheme.typography.labelSmall, color = accentColor)
-                                        if (msg.text.isNotBlank()) {
+                                        if (msg.text.isNotBlank()) { Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (msg.text.contains("```") || msg.text.length > 220) {
+                                                IconButton(onClick = {
+                                                    context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, msg.text) }, "Share / Save"))
+                                                }, modifier = Modifier.size(24.dp)) {
+                                                    Icon(Icons.Rounded.Share, contentDescription = "Share", tint = Color(0xFF9C9CA8), modifier = Modifier.size(14.dp))
+                                                }
+                                            }
                                             IconButton(onClick = {
                                                 (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                                                     .setPrimaryClip(android.content.ClipData.newPlainText("D-Cyph3r", msg.text))
@@ -538,12 +545,13 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                                             }, modifier = Modifier.size(24.dp)) {
                                                 Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = Color(0xFF9C9CA8), modifier = Modifier.size(15.dp))
                                             }
-                                        }
+                                        } }
                                     }
                                     Spacer(Modifier.height(2.dp))
-                                    SelectionContainer {
-                                        val rich = remember(msg.text) { formatRichText(msg.text) }
-                                        Text(if (msg.text.isBlank() && isGenerating) AnnotatedString("Processing...") else rich, color = if (msg.text.isBlank()) accentColor.copy(alpha = 0.85f) else Color(0xFFF0F0F5), fontSize = androidx.compose.ui.unit.TextUnit(themeCfg.fontSizeSp.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp))
+                                    if (msg.text.isBlank() && isGenerating) {
+                                        Text("Processing...", color = accentColor.copy(alpha = 0.85f), fontSize = androidx.compose.ui.unit.TextUnit(themeCfg.fontSizeSp.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp))
+                                    } else {
+                                        FormattedMessageView(msg.text, accentColor, themeCfg.fontSizeSp)
                                     }
                                 }
                             }
