@@ -102,7 +102,7 @@ class VoiceController(
 
     fun setWakeMode(enabled: Boolean) {
         wakeMode = enabled
-        val svcIntent = Intent(context, WakeWordService::class.java).putExtra("wakeWord", wakeWord).putExtra("langTag", currentLang)
+        val svcIntent = Intent(context, WakeWordService::class.java).putExtra("wakeWord", wakeWord).putExtra("langTag", sttLangTag)
         runCatching {
             if (enabled) { if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) { onError("Grant Mic permission first"); wakeMode = false; return }; context.startForegroundService(svcIntent) }
             else { context.stopService(svcIntent); stopListening() }
