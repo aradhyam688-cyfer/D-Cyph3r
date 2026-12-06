@@ -223,6 +223,20 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color, onP
                 }
             }
         }
+        var macroTick by remember { mutableStateOf(0) }
+        val macros = remember(macroTick) { vm.getSavedMacros() }
+        if (macros.isNotEmpty()) {
+            ObsidianCard {
+                Text("Saved Macros (1-Tap Replay)", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.TextPrimary)
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    macros.forEach { (nm, cmd) ->
+                        GlassyPillButton(false, accentColor, { vm.sendMessage(cmd); onSwitchToChat() }) {
+                            Text("⚡ $nm", color = ObsidianTheme.TextPrimary, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+        }
         ObsidianCard {
             Text("LLM Council (/council <question>)", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.TextPrimary)
             Text("1. Members", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)

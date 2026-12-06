@@ -1009,6 +1009,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         runCatching { val jo = org.json.JSONObject(); m.forEach { (k, v) -> jo.put(k, v) }; macrosFile().writeText(jo.toString()) }
     }
 
+    fun getSavedMacros(): Map<String, String> = loadMacros()
+    fun deleteMacro(name: String) { val m = loadMacros(); if (m.remove(name.lowercase()) != null) saveMacros(m) }
+
     fun clearChat() {
         _messages.value = emptyList()
         viewModelScope.launch(Dispatchers.IO) { messageDao.clearAll() }
@@ -1355,6 +1358,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         Regex("""(?i)^(?:/remember|remember(?:\s+that)?|yaad\s+rakh(?:na|o)?(?:\s+ki)?|note(?:\s+this)?\s+down(?:\s+that)?|don'?t\s+forget(?:\s+that)?)\s+(.+)$""").find(trimmed)?.let { rm ->
             val fact = rm.groupValues[1].trim()
             if (fact.isNotBlank()) { saveFact(fact); appendMessage("You", trimmed); appendMessage("Assistant", "Got it, I'll remember: $fact"); return }
+        }
+        Regex("""(?i)^(?:turn\s+(?:on|off)|toggle|enable|disable)\s+(wi-?fi|bluetooth|hotspot|dnd|do not disturb|dark mode|location|airplane)\b""").find(trimmed)?.let { qm ->
+            val rawName = qm.groupValues[1].lowercase()
+            val target = when {
+                rawName.contains("wi") -> "Wi-Fi"
+                rawName.contains("blue") -> "Bluetooth"
+                rawName.contains("hot") -> "Hotspot"
+                rawName.contains("dnd") || rawName.contains("disturb") -> "Do Not Disturb"
+                rawName.contains("dark") -> "Dark"
+                rawName.contains("loc") -> "Location"
+                else -> "Airplane"
+            }
+            appendMessage("You", trimmed)
+            val svc = PocketAccessibilityService.instance
+            if (svc == null) appendMessage("Tool", "Enable Accessibility Service first")
+            else viewModelScope.launch(Dispatchers.IO) { appendMessage("Tool", svc.toggleQuickSetting(target)) }
+            return
         }
         if (trimmed.equals("/macro", true) || trimmed.startsWith("/macro ", true)) {
             appendMessage("You", trimmed)

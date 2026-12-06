@@ -308,7 +308,20 @@ class PocketAccessibilityService : AccessibilityService() {
                         android.widget.Toast.makeText(this@PocketAccessibilityService, "Saved to New Project!", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
-                btnRow.addView(askBtn); btnRow.addView(copyBtn); btnRow.addView(projBtn)
+                                val pasteBtn = Button(this).apply {
+                    text = "Paste"; isAllCaps = false; textSize = 13f; setTextColor(primaryTxt)
+                    background = glassBg(pillFill, topBorder, 32f, 2)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f).apply { setMargins(4, 0, 4, 0) }
+                    setOnClickListener {
+                        if (lastHudAnswer.isBlank()) return@setOnClickListener
+                        showPill()
+                        Handler(Looper.getMainLooper()).postDelayed({
+                            val res = pasteIntoActiveField(lastHudAnswer)
+                            android.widget.Toast.makeText(this@PocketAccessibilityService, res.take(40), android.widget.Toast.LENGTH_SHORT).show()
+                        }, 280L)
+                    }
+                }
+                btnRow.addView(askBtn); btnRow.addView(copyBtn); btnRow.addView(pasteBtn); btnRow.addView(projBtn)
                 panel.addView(header); panel.addView(chipRow); panel.addView(input); panel.addView(btnRow); panel.addView(scroll)
                 wrap.addView(panel)
                 runCatching { wm.updateViewLayout(wrap, lp) }
@@ -1040,6 +1053,20 @@ class PocketAccessibilityService : AccessibilityService() {
             lineTo(x2.coerceIn(0.02f, 0.98f) * dm.widthPixels, y2.coerceIn(0.02f, 0.98f) * dm.heightPixels)
         }
         return dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0L, durationMs)).build(), null, null)
+    }
+
+    fun toggleQuickSetting(label: String): String {
+        performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+        waitForScreenSettle(1100L)
+        val hit = findAndTapByText(label, skipEditable = true)
+        waitForScreenSettle(600L)
+        pressBack()
+        return hit ?: "Quick Setting '$label' not found"
+    }
+
+    fun pasteIntoActiveField(text: String): String {
+        val id = findTopEditableId() ?: return "No editable input box found"
+        return typeText(id, text, submit = false)
     }
 
     fun tapNormalized(nx: Float, ny: Float): Boolean {
