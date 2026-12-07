@@ -1355,7 +1355,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 |• Device: ${_ramTemp.value}
                 |
                 |[Commands]
-                |• /help, /quiz <topic>, /macro save <name>, /vip <name>, /remember <fact>, /cloud <q>, /council <q>, /research <topic>
+                |• /help, /quiz <topic>, /macro save <name>, /vip <name>, /export pdf|csv|md <name>, /remember <fact>, /cloud <q>, /council <q>, /research <topic>
                 |• Email: "write an email to x@y.com about <topic>", "think and email...", "summarise my latest email", "summarise this email"
                 |• Notifications: "summarise notifications"
                 |• "call mamma" (asks WhatsApp or Phone)
@@ -1499,6 +1499,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 else appendMessage(role, finalTxt)
                 _isGenerating.value = false
             }
+            return
+        }
+        Regex("""(?i)^/export\s+(pdf|csv|md|txt)(?:\s+(.+))?$""").find(trimmed)?.let { em ->
+            appendMessage("You", trimmed)
+            val ext = em.groupValues[1].lowercase()
+            val title = em.groupValues[2].trim().ifBlank { "dcyph3r_export_${System.currentTimeMillis() / 1000}" }
+            val lastBody = _messages.value.lastOrNull { it.role != "You" && it.role != "Tool" && it.text.isNotBlank() }?.text.orEmpty()
+            if (lastBody.isBlank()) { appendMessage("Tool", "Generate a response or table first, then run /export $ext <name>"); return }
+            val ctx = getApplication<Application>()
+            val msg = when (ext) {
+                "pdf" -> DeviceFileHelper.savePdfToDownloads(ctx, title, title, lastBody)
+                "csv" -> DeviceFileHelper.saveTextToDownloads(ctx, "$title.csv", DeviceFileHelper.markdownTableToCsv(lastBody), "text/csv")
+                "md" -> DeviceFileHelper.saveTextToDownloads(ctx, "$title.md", lastBody, "text/markdown")
+                else -> DeviceFileHelper.saveTextToDownloads(ctx, "$title.txt", lastBody, "text/plain")
+            }
+            appendMessage("Tool", msg); return
+        }
+        Regex("""(?i)^(?:list\s+(?:files|downloads)|find\s+file\s+(.+))$""").find(trimmed)?.let { fm ->
+            appendMessage("You", trimmed)
+            val q = fm.groupValues[1].trim()
+            val hits = DeviceFileHelper.listDownloads(getApplication(), q)
+            appendMessage("Assistant", if (hits.isEmpty()) "No matching files in Downloads." else "Downloads:\n" + hits.joinToString("\n") { "• $it" })
+            return
+        }
+        Regex("""(?i)^read\s+file\s+(.+)$""").find(trimmed)?.let { rm ->
+            appendMessage("You", trimmed)
+            appendMessage("Assistant", DeviceFileHelper.readDownloadText(getApplication(), rm.groupValues[1].trim()))
             return
         }
         if (trimmed.equals("/vip", true) || trimmed.startsWith("/vip ", true)) {
