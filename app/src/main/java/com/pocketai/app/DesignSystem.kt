@@ -471,7 +471,10 @@ fun FormattedMessageView(rawText: String, accentColor: Color, fontSizeSp: Int) {
         }
         return
     }
-    val normText = remember(rawText) { normalizeCodeFences(rawText) }
+    val normText = remember(rawText) {
+        val base = if (rawText.contains("    ") && !rawText.contains("```")) normalizeCodeFences(rawText) else rawText
+        if (Regex("```").findAll(base).count() % 2 == 1) "$base\n```" else base
+    }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val fenceRe = remember { Regex("```([a-zA-Z0-9_+.-]*)\\s*\\n([\\s\\S]*?)```") }
     val matches = remember(rawText) { fenceRe.findAll(normText).toList() }

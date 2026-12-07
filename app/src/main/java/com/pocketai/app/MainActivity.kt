@@ -539,7 +539,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                             }
                         }
                         else -> Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                            Surface(color = dynGlass, shape = RoundedCornerShape(dynCorner, dynCorner, dynCorner, 4.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.widthIn(max = 320.dp)) {
+                            Surface(color = dynGlass, shape = RoundedCornerShape(dynCorner, dynCorner, dynCorner, 4.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                         Text(if (msg.role == "Assistant") voiceCfg.agentName else msg.role, style = MaterialTheme.typography.labelSmall, color = accentColor)

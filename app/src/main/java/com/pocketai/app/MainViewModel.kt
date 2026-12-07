@@ -1563,6 +1563,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             return
         }
+        if (Regex("""(?i)^regenerate(?:\s+this)?\s+res?ponse$""").matches(trimmed)) {
+            val prevQ = _messages.value.lastOrNull { it.role == "You" && !it.text.contains("regenerate", true) }?.text
+            if (prevQ != null) { sendMessage(prevQ); return }
+        }
         Regex("""(?i)^/export\s+(pdf|csv|md|txt)(?:\s+(.+))?$""").find(trimmed)?.let { em ->
             appendMessage("You", trimmed)
             val ext = em.groupValues[1].lowercase()
@@ -1578,7 +1582,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             appendMessage("Tool", msg); return
         }
-        Regex("""(?i)^(?:list\s+(?:files|downloads)|find\s+file\s+(.+))$""").find(trimmed)?.let { fm ->
+        Regex("""(?i)^(?:(?:can you |please )?(?:access|show|open|browse|list)\s+(?:my\s+)?(?:local\s+)?(?:files|downloads)|find\s+file\s+(.+))\??$""").find(trimmed)?.let { fm ->
             appendMessage("You", trimmed)
             val q = fm.groupValues[1].trim()
             val hits = DeviceFileHelper.listDownloads(getApplication(), q)
