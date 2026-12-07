@@ -525,12 +525,13 @@ private fun RichProseBlock(text: String, accentColor: Color, fontSizeSp: Int) {
                 val isHead = rawLine.startsWith("#")
                 if (isHead) withStyle(SpanStyle(color = accentColor, fontWeight = FontWeight.Bold)) { append(line) }
                 else {
-                    val tokRe = Regex("(\\*\\*[^*]+\\*\\*|`[^`]+`)")
+                    val tokRe = Regex("(\\*\\*[^*]+\\*\\*|\\*[^*\\n]+\\*|`[^`]+`)")
                     var idx = 0
                     for (t in tokRe.findAll(line)) {
                         if (t.range.first > idx) append(line.substring(idx, t.range.first))
                         val v = t.value
                         if (v.startsWith("**")) withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color.White)) { append(v.drop(2).dropLast(2)) }
+                        else if (v.startsWith("*")) withStyle(SpanStyle(fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, color = Color.White)) { append(v.drop(1).dropLast(1)) }
                         else withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = Color(0x28FFFFFF), color = ObsidianTheme.Cyan)) { append(v.drop(1).dropLast(1)) }
                         idx = t.range.last + 1
                     }

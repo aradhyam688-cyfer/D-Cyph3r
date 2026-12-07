@@ -1586,7 +1586,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             appendMessage("You", trimmed)
             val q = fm.groupValues[1].trim()
             val hits = DeviceFileHelper.listDownloads(getApplication(), q)
-            appendMessage("Assistant", if (hits.isEmpty()) "No matching files in Downloads." else "Downloads:\n" + hits.joinToString("\n") { "• $it" })
+            appendMessage("Assistant", if (hits.isEmpty()) "No D-Cyph3r files in Downloads/D-Cyph3r yet (Android Scoped Storage hides other apps' downloads — tap + to pick any file or use /export)." else "Downloads:\n" + hits.joinToString("\n") { "• $it" })
             return
         }
         Regex("""(?i)^read\s+file\s+(.+)$""").find(trimmed)?.let { rm ->
