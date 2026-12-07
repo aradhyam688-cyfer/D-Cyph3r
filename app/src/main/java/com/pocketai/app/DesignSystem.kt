@@ -284,6 +284,29 @@ data class QuizLogItem(val topic: String, val score: Int, val total: Int)
 
 object QuizStateStore {
     val state = mutableStateMapOf<Int, QuizProg>()
+    private var loaded = false
+    fun ensureLoaded(ctx: android.content.Context) {
+        if (loaded) return; loaded = true
+        runCatching {
+            val jo = org.json.JSONObject(ctx.getSharedPreferences("pocketai_quiz", 0).getString("prog_map", "{}") ?: "{}")
+            jo.keys().forEach { k ->
+                val o = jo.getJSONObject(k)
+                val pk = if (o.has("p") && !o.isNull("p")) o.getInt("p") else null
+                state[k.toInt()] = QuizProg(o.optInt("i", 0), pk, o.optInt("s", 0), o.optBoolean("d", false))
+            }
+        }
+    }
+    fun saveState(ctx: android.content.Context) {
+        runCatching {
+            val jo = org.json.JSONObject()
+            state.forEach { (k, v) ->
+                val o = org.json.JSONObject().put("i", v.idx).put("s", v.score).put("d", v.done)
+                if (v.picked != null) o.put("p", v.picked)
+                jo.put(k.toString(), o)
+            }
+            ctx.getSharedPreferences("pocketai_quiz", 0).edit().putString("prog_map", jo.toString()).apply()
+        }
+    }
     fun record(ctx: android.content.Context, topic: String, score: Int, total: Int) {
         runCatching {
             val sp = ctx.getSharedPreferences("pocketai_quiz", 0)
@@ -348,9 +371,10 @@ fun InteractiveQuizCard(rawText: String, accentColor: Color) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val key = remember(jsonStr) { jsonStr.hashCode() }
     val topic = remember(rawText) { Regex("quiz on \\*\\*(.+?)\\*\\*").find(rawText)?.groupValues?.get(1) ?: "AI Quiz" }
+    LaunchedEffect(Unit) { QuizStateStore.ensureLoaded(ctx) }
     val prog = QuizStateStore.state[key] ?: QuizProg()
     val idx = prog.idx; val picked = prog.picked; val score = prog.score; val done = prog.done
-    fun upd(fn: (QuizProg) -> QuizProg) { QuizStateStore.state[key] = fn(QuizStateStore.state[key] ?: QuizProg()) }
+    fun upd(fn: (QuizProg) -> QuizProg) { QuizStateStore.state[key] = fn(QuizStateStore.state[key] ?: QuizProg()); QuizStateStore.saveState(ctx) }
 
     ObsidianCard(radius = 20.dp, bg = ObsidianTheme.Bg, glowColor = accentColor) {
         if (done) {
@@ -388,7 +412,8 @@ fun InteractiveQuizCard(rawText: String, accentColor: Color) {
                 }
             }
             if (picked != null) {
-                if (expText.isNotBlank()) Text(expText, style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+                val shownExp = expText.ifBlank { "Correct answer: ${'A' + ansIdx}. ${opts.getOrNull(ansIdx).orEmpty()}" }
+                Surface(color = ObsidianTheme.Pill, shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder), modifier = Modifier.fillMaxWidth()) { Text(cleanQuizMath(shownExp), modifier = Modifier.padding(10.dp), style = MaterialTheme.typography.labelSmall, color = Color(0xFFD1D5DB)) }
                 Button(onClick = { if (idx + 1 < items.size) upd { it.copy(idx = it.idx + 1, picked = null) } else { upd { it.copy(done = true) }; QuizStateStore.record(ctx, topic, score, items.size) } }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                     Text(if (idx + 1 < items.size) "Next Question" else "View Score")
                 }
