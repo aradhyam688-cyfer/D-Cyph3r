@@ -173,10 +173,7 @@ object CloudHelper {
             } catch (e: Exception) {
                 lastErr = e.message ?: "Error"
                 if (lastErr.contains("503") || lastErr.contains("UNAVAILABLE", true)) {
-                    Thread.sleep(900L)
-                    if (provider == CloudProvider.GEMINI && chosenModel != "gemini-3.5-flash-lite") {
-                        runCatching { return callGemini(k, "gemini-3.5-flash-lite", prompt) }
-                    }
+                    Thread.sleep(900L); continue
                 }
                 if (lastErr.contains("429") || lastErr.contains("quota", true) || lastErr.contains("RESOURCE_EXHAUSTED", true)) {
                     exhaustedKeys[k] = System.currentTimeMillis(); continue
@@ -206,6 +203,13 @@ object CloudHelper {
                 }
             } catch (e: Exception) {
                 lastErr = e.message ?: "Error"
+                if (lastErr.contains("503") || lastErr.contains("UNAVAILABLE", true)) {
+                    Thread.sleep(900L)
+                    if (provider == CloudProvider.GEMINI && chosenModel != "gemini-3.5-flash-lite") {
+                        runCatching { return callGemini(k, "gemini-3.5-flash-lite", prompt) }
+                    }
+                    continue
+                }
                 if (lastErr.contains("429") || lastErr.contains("quota", true) || lastErr.contains("RESOURCE_EXHAUSTED", true)) {
                     exhaustedKeys[k] = System.currentTimeMillis(); continue
                 }
