@@ -331,29 +331,23 @@ object QuizStateStore {
 }
 
 @Composable
-fun AuroraShimmerCard(accentColor: Color, label: String = "", height: Dp = 116.dp) {
+fun AuroraShimmerCard(accentColor: Color, label: String = "", height: Dp = 165.dp) {
     val inf = rememberInfiniteTransition(label = "shimmer")
-    val shift by inf.animateFloat(-0.2f, 1.2f, infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sx")
+    val shift by inf.animateFloat(-0.15f, 1.15f, infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sx")
     val sec = Color(ObsidianTheme.secondaryHex)
     Surface(color = ObsidianTheme.Bg, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder), modifier = Modifier.fillMaxWidth().height(height)) {
         Box(modifier = Modifier.fillMaxSize()) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val cx = size.width * shift
-                drawRect(Brush.radialGradient(listOf(accentColor.copy(alpha = 0.42f), sec.copy(alpha = 0.24f), Color.Transparent), center = Offset(cx, size.height * 0.78f), radius = size.maxDimension * 0.85f))
-                drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.14f), Color.Transparent), center = Offset(size.width * (1f - shift * 0.5f), size.height * 0.15f), radius = size.width * 0.6f))
+                val w = size.width; val h = size.height
+                drawRect(Brush.radialGradient(listOf(ObsidianTheme.Cyan.copy(alpha = 0.45f), Color.Transparent), center = Offset(w * (0.15f + 0.35f * shift), h * 0.85f), radius = w * 0.72f))
+                drawRect(Brush.radialGradient(listOf(ObsidianTheme.Purple.copy(alpha = 0.52f), Color.Transparent), center = Offset(w * (0.55f - 0.25f * shift), h * 0.65f), radius = w * 0.75f))
+                drawRect(Brush.radialGradient(listOf(accentColor.copy(alpha = 0.55f), sec.copy(alpha = 0.28f), Color.Transparent), center = Offset(w * (0.85f - 0.4f * shift), h * 0.90f), radius = w * 0.78f))
+                drawRect(Brush.radialGradient(listOf(ObsidianTheme.Pink.copy(alpha = 0.32f), Color.Transparent), center = Offset(w * shift, h * 0.20f), radius = w * 0.58f))
             }
-            if (label.isNotBlank()) Text(label, modifier = Modifier.align(Alignment.Center), style = MaterialTheme.typography.bodyMedium, color = ObsidianTheme.TextPrimary.copy(alpha = 0.88f))
+            if (label.isNotBlank()) Text(label, modifier = Modifier.align(Alignment.Center), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = ObsidianTheme.TextPrimary.copy(alpha = 0.92f))
         }
     }
 }
-
-private fun cleanQuizMath(t: String): String = t
-    .replace("**", "").replace("$", "")
-    .replace("^2", "²").replace("^3", "³")
-    .replace(" * ", " · ")
-    .replace(Regex("(?i)\\bomega\\b"), "ω").replace(Regex("(?i)\\balpha\\b"), "α")
-    .replace(Regex("(?i)\\btau\\b"), "τ").replace(Regex("(?i)\\btheta\\b"), "θ")
-    .replace(Regex("(?i)\\bpi\\b"), "π").trim()
 
 @Composable
 fun InteractiveFlashcardsCard(rawText: String, accentColor: Color) {

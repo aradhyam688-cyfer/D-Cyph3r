@@ -562,7 +562,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     if (msg.text.isBlank() && isGenerating) {
-                                        AuroraShimmerCard(accentColor, height = 88.dp)
+                                        AuroraShimmerCard(accentColor, height = 150.dp)
                                     } else {
                                         if (isGenerating && msg === messages.lastOrNull() && msg.text != "[QUIZ_LOADING]") Text(msg.text, color = Color(0xFFF0F0F5), fontSize = androidx.compose.ui.unit.TextUnit(themeCfg.fontSizeSp.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp)) else FormattedMessageView(msg.text, accentColor, themeCfg.fontSizeSp)
                                     }
