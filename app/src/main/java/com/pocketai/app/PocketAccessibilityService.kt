@@ -87,10 +87,12 @@ class PocketAccessibilityService : AccessibilityService() {
         Handler(Looper.getMainLooper()).post {
             runCatching { floatOverlayView?.let { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(it) }; floatOverlayView = null }
             if (!enabled) return@post
-            val accent = getSharedPreferences("pocketai_cloud", Context.MODE_PRIVATE).getLong("themeAccent", 0xFFA855F7L).toInt()
             val uiSp = getSharedPreferences("pocketai_ui", Context.MODE_PRIVATE)
-            val secHex = uiSp.getLong("secHex", 0xFFEC4899L).toInt()
-            val glassA = (uiSp.getFloat("glass", 0.85f).coerceAtLeast(0.92f).coerceAtMost(0.96f) * 255).toInt()
+            val accent = uiSp.getLong("hudC1", getSharedPreferences("pocketai_cloud", Context.MODE_PRIVATE).getLong("themeAccent", 0xFFA855F7L)).toInt()
+            val secHex = uiSp.getLong("hudC2", uiSp.getLong("secHex", 0xFFEC4899L)).toInt()
+            val glassA = (uiSp.getFloat("hudAlpha", 0.92f).coerceIn(0.60f, 0.98f) * 255).toInt()
+            val hudGlow = uiSp.getFloat("hudGlow", 0.65f).coerceIn(0f, 1f)
+            val hudBorderA = (uiSp.getFloat("hudBorder", 0.35f).coerceIn(0.10f, 0.85f) * 255).toInt()
             val cardFill = Color.argb(glassA, 16, 15, 22)
             val innerFill = Color.argb((glassA * 0.72f).toInt(), 10, 9, 15)
             val pillFill = Color.parseColor("#201D2A")
@@ -117,12 +119,12 @@ class PocketAccessibilityService : AccessibilityService() {
                     canvas.save(); canvas.clipPath(path)
                     canvas.drawRect(b, bgP)
                     hazeP.shader = android.graphics.RadialGradient(b.centerX(), b.bottom - 10f * dp, b.width() * 0.72f,
-                        intArrayOf(Color.argb(120, Color.red(accent), Color.green(accent), Color.blue(accent)), Color.argb(45, 255, 255, 255), Color.TRANSPARENT),
+                        intArrayOf(Color.argb((165 * hudGlow).toInt(), Color.red(accent), Color.green(accent), Color.blue(accent)), Color.argb((60 * hudGlow).toInt(), 255, 255, 255), Color.TRANSPARENT),
                         floatArrayOf(0f, 0.42f, 1f), android.graphics.Shader.TileMode.CLAMP)
                     canvas.drawRect(b, hazeP)
                     canvas.restore()
                     strokeP.shader = android.graphics.LinearGradient(0f, b.top, 0f, b.bottom,
-                        Color.argb(85, 255, 255, 255), Color.argb(135, Color.red(accent), Color.green(accent), Color.blue(accent)),
+                        Color.argb(hudBorderA, 255, 255, 255), Color.argb((hudBorderA * 1.4f).toInt().coerceAtMost(230), Color.red(accent), Color.green(accent), Color.blue(accent)),
                         android.graphics.Shader.TileMode.CLAMP)
                     val inset = 1f * dp
                     canvas.drawRoundRect(android.graphics.RectF(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset), r, r, strokeP)

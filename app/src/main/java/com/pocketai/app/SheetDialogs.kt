@@ -209,6 +209,11 @@ fun ThemeStudioSheet(vm: MainViewModel, themeCfg: ThemeConfig, onDismiss: () -> 
     var borderAlpha by remember { mutableStateOf(ObsidianTheme.borderAlpha) }
     var secHex by remember { mutableStateOf(ObsidianTheme.secondaryHex) }
     var cardGlow by remember { mutableStateOf(ObsidianTheme.ambientCardGlow) }
+    var hudAlpha by remember { mutableStateOf(ObsidianTheme.hudAlpha) }
+    var hudGlow by remember { mutableStateOf(ObsidianTheme.hudGlow) }
+    var hudBorder by remember { mutableStateOf(ObsidianTheme.hudBorder) }
+    var hudC1 by remember { mutableStateOf(ObsidianTheme.hudC1) }
+    var hudC2 by remember { mutableStateOf(ObsidianTheme.hudC2) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = ObsidianTheme.Card, dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0x55FFFFFF)) }) {
         Column(modifier = Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -253,12 +258,34 @@ fun ThemeStudioSheet(vm: MainViewModel, themeCfg: ThemeConfig, onDismiss: () -> 
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Corner Radius", color = ObsidianTheme.TextPrimary); Text("${corner}dp", style = ObsidianTheme.Mono, color = Color(selAccent)) }
             Slider(value = corner.toFloat(), onValueChange = { corner = it.toInt() }, valueRange = 8f..24f, colors = SliderDefaults.colors(thumbColor = Color(selAccent), activeTrackColor = Color(selAccent)))
+            HorizontalDivider(color = Color(0x18FFFFFF))
+            Text("Floating HUD Style", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.TextPrimary)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("HUD Opacity / Frost", color = ObsidianTheme.TextPrimary); Text("${(hudAlpha * 100).toInt()}%", style = ObsidianTheme.Mono, color = Color(hudC1)) }
+            Slider(value = hudAlpha, onValueChange = { hudAlpha = it }, valueRange = 0.60f..0.98f, colors = SliderDefaults.colors(thumbColor = Color(hudC1), activeTrackColor = Color(hudC1)))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("HUD Bottom Glow", color = ObsidianTheme.TextPrimary); Text("${(hudGlow * 100).toInt()}%", style = ObsidianTheme.Mono, color = Color(hudC1)) }
+            Slider(value = hudGlow, onValueChange = { hudGlow = it }, valueRange = 0.0f..1.0f, colors = SliderDefaults.colors(thumbColor = Color(hudC1), activeTrackColor = Color(hudC1)))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("HUD Border Glow", color = ObsidianTheme.TextPrimary); Text("${(hudBorder * 100).toInt()}%", style = ObsidianTheme.Mono, color = Color(hudC1)) }
+            Slider(value = hudBorder, onValueChange = { hudBorder = it }, valueRange = 0.10f..0.85f, colors = SliderDefaults.colors(thumbColor = Color(hudC1), activeTrackColor = Color(hudC1)))
+            Text("HUD Gradient Start", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(0xFFFF2E63L, 0xFFA855F7L, 0xFF22D3EEL, 0xFFF97316L, 0xFF4ADE80L).forEach { hx ->
+                    Box(modifier = Modifier.size(28.dp).clip(CircleShape).background(Color(hx)).border(if (hudC1 == hx) 2.dp else 0.dp, Color.White, CircleShape).clickable { hudC1 = hx })
+                }
+            }
+            Text("HUD Gradient End", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(0xFFEC4899L, 0xFF22D3EEL, 0xFFA855F7L, 0xFFFACC15L, 0xFF3B82F6L).forEach { hx ->
+                    Box(modifier = Modifier.size(28.dp).clip(CircleShape).background(Color(hx)).border(if (hudC2 == hx) 2.dp else 0.dp, Color.White, CircleShape).clickable { hudC2 = hx })
+                }
+            }
             ColorWheelPicker(selectedColor = Color(selAccent), onColorChange = { c -> selAccent = c.toArgb().toLong() and 0xFFFFFFFFL })
             Button(onClick = {
                 ObsidianTheme.driftSpeed = if (fastDrift) 2.2f else 1f
                 ObsidianTheme.glassAlpha = glassAlpha; ObsidianTheme.borderAlpha = borderAlpha
                 ObsidianTheme.secondaryHex = secHex; ObsidianTheme.ambientCardGlow = cardGlow
+                ObsidianTheme.hudAlpha = hudAlpha; ObsidianTheme.hudGlow = hudGlow; ObsidianTheme.hudBorder = hudBorder; ObsidianTheme.hudC1 = hudC1; ObsidianTheme.hudC2 = hudC2
                 ObsidianTheme.savePrefs(ctx)
+                if (vm.floatingMode.value) PocketAccessibilityService.instance?.setFloatingOverlayEnabled(true)
                 vm.saveThemeConfig(themeCfg.copy(accentHex = selAccent, bgMode = selBg, cornerRadius = corner, glowIntensity = glow))
                 onDismiss()
             }, modifier = Modifier.fillMaxWidth()) { Text("Apply Theme") }

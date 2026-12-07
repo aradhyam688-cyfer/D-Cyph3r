@@ -1819,7 +1819,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val ocrText = OcrHelper.extractTextFromUri(getApplication(), uri)
             if (ocrText.isBlank()) { appendMessage("Assistant", "No readable text found in image (load a Vision GGUF + mmproj for visual understanding)."); return@launch }
             appendMessage("Tool", "OCR extracted ${ocrText.length} chars")
-            val prompt = "$userPrompt\n\nExtracted image text:\n${ocrText.take(1400)}"
+            val prompt = "Summarize and explain ONLY the extracted image text below in plain sentences (do NOT write Python or OCR code):\n${ocrText.take(1400)}"
             if (isLoaded) { _isNavigating.value = true; activeGoal = userPrompt; runNextStep(extraNote = prompt) }
             else if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
             else appendMessage("Assistant", ocrText)

@@ -49,6 +49,11 @@ object ObsidianTheme {
     var borderAlpha by mutableStateOf(0.20f)
     var secondaryHex by mutableStateOf(0xFF22D3EEL)
     var ambientCardGlow by mutableStateOf(true)
+    var hudAlpha by mutableStateOf(0.92f)
+    var hudGlow by mutableStateOf(0.65f)
+    var hudBorder by mutableStateOf(0.35f)
+    var hudC1 by mutableStateOf(0xFFA855F7L)
+    var hudC2 by mutableStateOf(0xFFEC4899L)
     private var loaded = false
     fun loadPrefs(ctx: android.content.Context) {
         if (loaded) return; loaded = true
@@ -58,12 +63,14 @@ object ObsidianTheme {
         borderAlpha = sp.getFloat("border", 0.20f)
         secondaryHex = sp.getLong("secHex", 0xFF22D3EEL)
         ambientCardGlow = sp.getBoolean("cardGlow", true)
+        hudAlpha = sp.getFloat("hudAlpha", 0.92f); hudGlow = sp.getFloat("hudGlow", 0.65f)
+        hudBorder = sp.getFloat("hudBorder", 0.35f); hudC1 = sp.getLong("hudC1", 0xFFA855F7L); hudC2 = sp.getLong("hudC2", 0xFFEC4899L)
     }
     fun savePrefs(ctx: android.content.Context) {
         ctx.getSharedPreferences("pocketai_ui", 0).edit()
             .putFloat("drift", driftSpeed).putFloat("glass", glassAlpha)
             .putFloat("border", borderAlpha).putLong("secHex", secondaryHex)
-            .putBoolean("cardGlow", ambientCardGlow).apply()
+            .putBoolean("cardGlow", ambientCardGlow).putFloat("hudAlpha", hudAlpha).putFloat("hudGlow", hudGlow).putFloat("hudBorder", hudBorder).putLong("hudC1", hudC1).putLong("hudC2", hudC2).apply()
     }
 }
 
@@ -473,7 +480,7 @@ fun FormattedMessageView(rawText: String, accentColor: Color, fontSizeSp: Int) {
         for (m in matches) {
             val prose = normText.substring(cursor, m.range.first).trim()
             if (prose.isNotBlank()) RichProseBlock(prose, accentColor, fontSizeSp)
-            val lang = m.groupValues[1].ifBlank { "code" }
+            val lang = m.groupValues[1].removePrefix("lang-").ifBlank { "code" }
             val code = m.groupValues[2].trimEnd()
             Surface(color = ObsidianTheme.Bg, shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder), modifier = Modifier.fillMaxWidth()) {
                 Column {
@@ -503,7 +510,7 @@ fun FormattedMessageView(rawText: String, accentColor: Color, fontSizeSp: Int) {
 private fun RichProseBlock(text: String, accentColor: Color, fontSizeSp: Int) {
     val styled = remember(text, accentColor) {
         buildAnnotatedString {
-            val lines = text.lines()
+            var cleanT = text.replace("\\[", "").replace("\\]", "").replace("\\(", "").replace("\\)", "").replace("\\times", "×").replace("\\cdot", "·"); repeat(2) { cleanT = cleanT.replace(Regex("\\frac\\{([^}]*)\\}\\{([^}]*)\\}"), "($1)/($2)") }; val lines = cleanT.lines()
             lines.forEachIndexed { li, rawLine ->
                 val line = when {
                     rawLine.startsWith("### ") -> rawLine.drop(4)

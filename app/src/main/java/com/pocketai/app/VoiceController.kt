@@ -163,7 +163,7 @@ class VoiceController(
 
     fun speak(rawText: String, onDone: (() -> Unit)? = null) {
         onNextSpeakDone = onDone
-        val clean = rawText.replace(Regex("""\[TOOL:[^\]]+\]"""), "").replace(Regex("""(?im)^\s*(?:You|Assistant|Goal|Live web context)\s*:[^\n]*\n?"""), "").replace("—", ", ").replace("...", ", ").trim()
+        val clean = rawText.replace(Regex("""\[QUIZ_DATA\][\s\S]*?\[/QUIZ_DATA\]"""), "Ready.").replace(Regex("""\[CARDS_DATA\][\s\S]*?\[/CARDS_DATA\]"""), "Flashcards ready.").replace(Regex("""```[\s\S]*?```"""), "").replace(Regex("""\[TOOL:[^\]]+\]"""), "").replace("**", "").replace("\\[", "").replace("\\]", "").replace(Regex("""(?im)^\s*(?:You|Assistant|Goal|Live web context)\s*:[^\n]*\n?"""), "").replace("—", ", ").replace("...", ", ").trim()
         if (clean.isEmpty()) return
         stopSpeaking()
         val seq = NeuralVoiceEngine.nextSeq()
