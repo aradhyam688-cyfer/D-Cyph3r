@@ -89,14 +89,15 @@ class PocketAccessibilityService : AccessibilityService() {
             if (!enabled) return@post
             val accent = getSharedPreferences("pocketai_cloud", Context.MODE_PRIVATE).getLong("themeAccent", 0xFFA855F7L).toInt()
             val uiSp = getSharedPreferences("pocketai_ui", Context.MODE_PRIVATE)
-            val secHex = uiSp.getLong("secHex", 0xFF22D3EEL).toInt()
-            val glassA = (uiSp.getFloat("glass", 0.85f).coerceAtLeast(0.93f).coerceAtMost(0.97f) * 255).toInt()
-            val cardFill = Color.argb(glassA, 18, 16, 25)
-            val innerFill = Color.argb((glassA * 0.92f).toInt(), 11, 10, 16)
-            val pillFill = Color.parseColor("#1A1726")
-            val topBorder = Color.parseColor("#38FFFFFF")
+            val secHex = uiSp.getLong("secHex", 0xFFEC4899L).toInt()
+            val glassA = (uiSp.getFloat("glass", 0.85f).coerceAtLeast(0.92f).coerceAtMost(0.96f) * 255).toInt()
+            val cardFill = Color.argb(glassA, 16, 15, 22)
+            val innerFill = Color.argb((glassA * 0.72f).toInt(), 10, 9, 15)
+            val pillFill = Color.parseColor("#201D2A")
+            val topBorder = Color.parseColor("#32FFFFFF")
             val mutedTxt = Color.parseColor("#A6A1B2")
             val primaryTxt = Color.parseColor("#F5F3FA")
+            val dp = resources.displayMetrics.density
 
             fun glassBg(fill: Int, stroke: Int, r: Float, sw: Int = 2) = android.graphics.drawable.GradientDrawable().apply {
                 setColor(fill); cornerRadius = r; setStroke(sw, stroke)
@@ -104,6 +105,32 @@ class PocketAccessibilityService : AccessibilityService() {
             fun gradBg(c1: Int, c2: Int, r: Float) = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(c1, c2)
             ).apply { cornerRadius = r }
+            fun hudPanelBg(r: Float) = object : android.graphics.drawable.Drawable() {
+                private val bgP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = cardFill }
+                private val hazeP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                private val strokeP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    style = android.graphics.Paint.Style.STROKE; strokeWidth = 1.3f * dp
+                }
+                override fun draw(canvas: android.graphics.Canvas) {
+                    val b = android.graphics.RectF(bounds)
+                    val path = android.graphics.Path().apply { addRoundRect(b, r, r, android.graphics.Path.Direction.CW) }
+                    canvas.save(); canvas.clipPath(path)
+                    canvas.drawRect(b, bgP)
+                    hazeP.shader = android.graphics.RadialGradient(b.centerX(), b.bottom - 10f * dp, b.width() * 0.72f,
+                        intArrayOf(Color.argb(120, Color.red(accent), Color.green(accent), Color.blue(accent)), Color.argb(45, 255, 255, 255), Color.TRANSPARENT),
+                        floatArrayOf(0f, 0.42f, 1f), android.graphics.Shader.TileMode.CLAMP)
+                    canvas.drawRect(b, hazeP)
+                    canvas.restore()
+                    strokeP.shader = android.graphics.LinearGradient(0f, b.top, 0f, b.bottom,
+                        Color.argb(85, 255, 255, 255), Color.argb(135, Color.red(accent), Color.green(accent), Color.blue(accent)),
+                        android.graphics.Shader.TileMode.CLAMP)
+                    val inset = 1f * dp
+                    canvas.drawRoundRect(android.graphics.RectF(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset), r, r, strokeP)
+                }
+                override fun setAlpha(a: Int) {}
+                override fun setColorFilter(cf: android.graphics.ColorFilter?) {}
+                @Deprecated("Deprecated") override fun getOpacity() = PixelFormat.TRANSLUCENT
+            }
 
             val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
             val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -139,11 +166,10 @@ class PocketAccessibilityService : AccessibilityService() {
                 lp.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 lp.width = WindowManager.LayoutParams.WRAP_CONTENT
                 val pill = TextView(this).apply {
-                    text = "✦ D-Cyph3r"
-                    setTextColor(primaryTxt); textSize = 13f
+                    text = "✦ D-Cyph3r"; setTextColor(primaryTxt); textSize = 13f
                     setTypeface(null, android.graphics.Typeface.BOLD)
-                    background = glassBg(cardFill, accent, 54f, 3)
-                    setPadding(36, 18, 36, 18)
+                    background = glassBg(cardFill, topBorder, 28f * dp, (1.2f * dp).toInt())
+                    setPadding((16 * dp).toInt(), (9 * dp).toInt(), (16 * dp).toInt(), (9 * dp).toInt())
                 }
                 makeDraggable(pill) { showPanelRef?.invoke() }
                 wrap.addView(pill)
@@ -156,173 +182,138 @@ class PocketAccessibilityService : AccessibilityService() {
                 lp.width = (resources.displayMetrics.widthPixels * 0.92f).toInt()
                 val panel = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    background = glassBg(cardFill, accent, 44f, 3)
-                    setPadding(28, 22, 28, 22)
+                    background = hudPanelBg(22f * dp)
+                    setPadding((14 * dp).toInt(), (12 * dp).toInt(), (14 * dp).toInt(), (14 * dp).toInt())
                 }
-                val header = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(4, 0, 4, 14)
-                }
+                val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(2, 0, 2, (10 * dp).toInt()) }
+                val spark = TextView(this).apply { text = "✦"; setTextColor(accent); textSize = 15f; setPadding(0, 0, (6 * dp).toInt(), 0) }
                 val title = TextView(this).apply {
-                    text = "✦ D-Cyph3r HUD"
-                    setTextColor(primaryTxt); textSize = 14f
-                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    text = "D-Cyph3r HUD"; setTextColor(primaryTxt); textSize = 14.5f; setTypeface(null, android.graphics.Typeface.BOLD)
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 }
                 val clrChip = TextView(this).apply {
-                    text = "Clear"; setTextColor(mutedTxt); textSize = 12f
-                    background = glassBg(pillFill, topBorder, 28f, 2)
-                    setPadding(20, 10, 20, 10)
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 0, 8, 0) }
+                    text = "Clear"; setTextColor(mutedTxt); textSize = 11.5f; background = glassBg(pillFill, topBorder, 16f * dp, 2)
+                    setPadding((11 * dp).toInt(), (5 * dp).toInt(), (11 * dp).toInt(), (5 * dp).toInt())
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 0, (6 * dp).toInt(), 0) }
                 }
                 val minChip = TextView(this).apply {
-                    text = "Hide"
-                    setTextColor(mutedTxt); textSize = 12f
-                    background = glassBg(pillFill, topBorder, 28f, 2)
-                    setPadding(24, 10, 24, 10)
+                    text = "Hide"; setTextColor(mutedTxt); textSize = 11.5f; background = glassBg(pillFill, topBorder, 16f * dp, 2)
+                    setPadding((11 * dp).toInt(), (5 * dp).toInt(), (11 * dp).toInt(), (5 * dp).toInt())
                     setOnClickListener { showPill() }
                 }
-                header.addView(title); header.addView(clrChip); header.addView(minChip)
+                header.addView(spark); header.addView(title); header.addView(clrChip); header.addView(minChip)
 
-                val chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, 12) }
-                val input = android.widget.EditText(this).apply {
-                    hint = "Ask about screen or /command..."
-                    if (lastHudQuery.isNotBlank()) setText(lastHudQuery)
-                    setTextColor(primaryTxt); setHintTextColor(mutedTxt); textSize = 13.5f
-                    background = glassBg(pillFill, topBorder, 28f, 2)
-                    setPadding(24, 16, 24, 16)
+                val chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, (8 * dp).toInt()) }
+                val cmdBar = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    background = glassBg(Color.parseColor("#CC14131D"), topBorder, 24f * dp, 2)
+                    setPadding((14 * dp).toInt(), (4 * dp).toInt(), (5 * dp).toInt(), (4 * dp).toInt())
                 }
-                val ansContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(14, 12, 14, 12) }
+                val input = android.widget.EditText(this).apply {
+                    hint = "Ask about screen or /command..."; setTextColor(primaryTxt); setHintTextColor(mutedTxt); textSize = 13f
+                    isSingleLine = true; background = null
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    if (lastHudQuery.isNotBlank()) setText(lastHudQuery)
+                }
+                val askBtn = TextView(this).apply {
+                    text = "Ask"; setTextColor(Color.WHITE); textSize = 12.5f; setTypeface(null, android.graphics.Typeface.BOLD)
+                    gravity = Gravity.CENTER; background = gradBg(accent, secHex, 20f * dp)
+                    setPadding((16 * dp).toInt(), (7 * dp).toInt(), (16 * dp).toInt(), (7 * dp).toInt())
+                }
+                cmdBar.addView(input); cmdBar.addView(askBtn)
+
+                val ansContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (10 * dp).toInt()) }
                 fun cleanHudMath(t: String): String {
-                            var r = t.replace("$$", "").replace("$", "").replace("---", "")
-                                .replace("### ", "").replace("## ", "").replace("#", "").replace("**", "")
-                                .replace("\\left", "").replace("\\right", "")
-                                .replace("\\{", "{").replace("\\}", "}")
-                                .replace("\\tau", "τ").replace("\\omega", "ω").replace("\\theta", "θ")
-                                .replace("\\pi", "π").replace("\\cdot", "·").replace("\\times", "×").replace("\\div", "÷").replace("\\in ", "∈ ").replace("\\infty", "∞").replace("\\ge", "≥").replace("\\le", "≤").replace("\\implies", "⇒")
-                                .replace("^{2}", "²").replace("^{3}", "³").replace("^2", "²").replace("^3", "³")
-                                .replace(Regex("\\text\\{([^}]*)\\}"), "$1")
-                                .replace(Regex("\\sqrt\\{([^}]*)\\}"), "√($1)")
-                            repeat(2) { r = r.replace(Regex("\\frac\\{([^}]*)\\}\\{([^}]*)\\}"), "($1)/($2)") }
-                            return r.trim()
-                        }
+                    var r = t.replace("$$", "").replace("$", "").replace("---", "")
+                        .replace("### ", "").replace("## ", "").replace("#", "").replace("**", "")
+                        .replace("\\left", "").replace("\\right", "").replace("\\{", "{").replace("\\}", "}")
+                        .replace("\\tau", "τ").replace("\\omega", "ω").replace("\\theta", "θ")
+                        .replace("\\pi", "π").replace("\\cdot", "·").replace("\\times", "×").replace("\\div", "÷")
+                        .replace("\\in ", "∈ ").replace("\\infty", "∞").replace("\\ge", "≥").replace("\\le", "≤").replace("\\implies", "⇒")
+                        .replace("^{2}", "²").replace("^{3}", "³").replace("^2", "²").replace("^3", "³")
+                        .replace(Regex("\\text\\{([^}]*)\\}"), "$1").replace(Regex("\\sqrt\\{([^}]*)\\}"), "√($1)")
+                    repeat(2) { r = r.replace(Regex("\\frac\\{([^}]*)\\}\\{([^}]*)\\}"), "($1)/($2)") }
+                    return r.trim()
+                }
                 fun renderHudAnswer(raw: String) {
                     ansContainer.removeAllViews()
                     if (raw.isBlank()) {
                         ansContainer.addView(TextView(this).apply { text = "Tap Summarize, Reply, Extract, or ask anything."; setTextColor(mutedTxt); textSize = 13f })
                         return
                     }
-                    val fence = Regex("```([a-zA-Z0-9_+.-]*)\\s*\\n([\\s\\S]*?)```")
-                    val ms = fence.findAll(raw).toList()
+                    val ms = Regex("```([a-zA-Z0-9_+.-]*)\\s*\\n([\\s\\S]*?)```").findAll(raw).toList()
                     var cur = 0
-                    fun addProse(pTxt: String) {
-                        if (pTxt.isBlank()) return
-                        ansContainer.addView(TextView(this).apply { text = cleanHudMath(pTxt); setTextColor(primaryTxt); textSize = 13f; setPadding(4, 4, 4, 8) })
-                    }
+                    fun addProse(pTxt: String) { if (pTxt.isNotBlank()) ansContainer.addView(TextView(this).apply { text = cleanHudMath(pTxt); setTextColor(primaryTxt); textSize = 13f; setPadding(2, 2, 2, 6) }) }
                     for (m in ms) {
                         addProse(raw.substring(cur, m.range.first))
-                        val lang = m.groupValues[1].ifBlank { "code" }
-                        val code = m.groupValues[2].trimEnd()
-                        val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = glassBg(Color.parseColor("#FF08070D"), topBorder, 24f, 2); setPadding(14, 10, 14, 10) }
+                        val lang = m.groupValues[1].ifBlank { "code" }; val code = m.groupValues[2].trimEnd()
+                        val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = glassBg(Color.parseColor("#FF08070D"), topBorder, 14f * dp, 2); setPadding(14, 10, 14, 10) }
                         val hd = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                         hd.addView(TextView(this).apply { text = lang; setTextColor(accent); textSize = 11f; typeface = android.graphics.Typeface.MONOSPACE; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) })
                         hd.addView(TextView(this).apply {
-                            text = "Copy"; setTextColor(primaryTxt); textSize = 11f; background = glassBg(pillFill, topBorder, 18f, 1); setPadding(16, 4, 16, 4)
-                            setOnClickListener {
-                                (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("D-Cyph3r Code", code))
-                                android.widget.Toast.makeText(this@PocketAccessibilityService, "Code copied!", android.widget.Toast.LENGTH_SHORT).show()
-                            }
+                            text = "Copy"; setTextColor(primaryTxt); textSize = 11f; background = glassBg(pillFill, topBorder, 10f * dp, 1); setPadding(14, 4, 14, 4)
+                            setOnClickListener { (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("D-Cyph3r Code", code)); android.widget.Toast.makeText(this@PocketAccessibilityService, "Code copied!", android.widget.Toast.LENGTH_SHORT).show() }
                         })
-                        val hScroll = android.widget.HorizontalScrollView(this).apply {
-                            addView(TextView(this@PocketAccessibilityService).apply { text = code; setTextColor(Color.parseColor("#E2E8F0")); textSize = 11.5f; typeface = android.graphics.Typeface.MONOSPACE; setPadding(0, 8, 0, 4) })
-                        }
-                        card.addView(hd); card.addView(hScroll)
-                        ansContainer.addView(card)
-                        cur = m.range.last + 1
+                        card.addView(hd); card.addView(android.widget.HorizontalScrollView(this).apply { addView(TextView(this@PocketAccessibilityService).apply { text = code; setTextColor(Color.parseColor("#E2E8F0")); textSize = 11.5f; typeface = android.graphics.Typeface.MONOSPACE; setPadding(0, 8, 0, 4) }) })
+                        ansContainer.addView(card); cur = m.range.last + 1
                     }
                     addProse(raw.substring(cur))
                 }
                 renderHudAnswer(lastHudAnswer)
                 val scroll = android.widget.ScrollView(this).apply {
-                    background = glassBg(innerFill, Color.parseColor("#22FFFFFF"), 28f, 2)
+                    background = glassBg(innerFill, Color.parseColor("#24FFFFFF"), 16f * dp, 2)
                     addView(ansContainer)
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * 0.25f).toInt())
                 }
                 clrChip.setOnClickListener { lastHudQuery = ""; lastHudAnswer = ""; input.setText(""); renderHudAnswer("") }
                 fun runHudQuery(q: String) {
                     lastHudQuery = q
-                    val cb = onFloatingQuery
-                    if (cb == null) { renderHudAnswer("Open D-Cyph3r once to activate."); return }
+                    val cb = onFloatingQuery ?: run { renderHudAnswer("Open D-Cyph3r once to activate."); return }
                     wrap.visibility = View.GONE
                     Handler(Looper.getMainLooper()).postDelayed({
-                        
-                        cb.invoke(q) { res ->
-                            Handler(Looper.getMainLooper()).post { wrap.visibility = View.VISIBLE; lastHudAnswer = res; renderHudAnswer(res) }
-                        }
-                        Handler(Looper.getMainLooper()).postDelayed({
-                            if (wrap.visibility != View.VISIBLE) { wrap.visibility = View.VISIBLE; renderHudAnswer("Thinking...") }
-                        }, 1800L)
+                        cb.invoke(q) { res -> Handler(Looper.getMainLooper()).post { wrap.visibility = View.VISIBLE; lastHudAnswer = res; renderHudAnswer(res) } }
+                        Handler(Looper.getMainLooper()).postDelayed({ if (wrap.visibility != View.VISIBLE) { wrap.visibility = View.VISIBLE; renderHudAnswer("Thinking...") } }, 1800L)
                     }, 220L)
                 }
-                listOf("Summarize" to "summarise this screen", "Reply" to "suggest 3 short replies to this chat", "Extract" to "extract key dates, links, numbers, and names from this screen").forEach { (lbl, qCmd) ->
-                    val chip = TextView(this).apply {
-                        text = lbl; setTextColor(primaryTxt); textSize = 12f
-                        gravity = Gravity.CENTER
-                        background = glassBg(pillFill, accent, 32f, 2)
-                        setPadding(16, 10, 16, 10)
-                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(5, 0, 5, 0) }
+                askBtn.setOnClickListener { runHudQuery(input.text.toString().trim().ifBlank { "summarise this screen" }) }
+
+                listOf("≡ Summarize" to "summarise this screen", "↩ Reply" to "suggest 3 short replies to this chat", "⌕ Extract" to "extract key dates, links, numbers, and names from this screen").forEach { (lbl, qCmd) ->
+                    chipRow.addView(TextView(this).apply {
+                        text = lbl; setTextColor(primaryTxt); textSize = 12f; isSingleLine = true; gravity = Gravity.CENTER
+                        background = glassBg(pillFill, topBorder, 14f * dp, 2)
+                        setPadding((8 * dp).toInt(), (7 * dp).toInt(), (8 * dp).toInt(), (7 * dp).toInt())
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins((3 * dp).toInt(), 0, (3 * dp).toInt(), 0) }
                         setOnClickListener { runHudQuery(qCmd) }
-                    }
-                    chipRow.addView(chip)
+                    })
                 }
 
-                val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 12, 0, 12) }
-                val askBtn = Button(this).apply {
-                    text = "Ask"; isAllCaps = false; textSize = 13f
-                    setTextColor(Color.parseColor("#08070D"))
-                    setTypeface(null, android.graphics.Typeface.BOLD)
-                    background = gradBg(accent, secHex, 32f)
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f).apply { setMargins(4, 0, 6, 0) }
-                    setOnClickListener { runHudQuery(input.text.toString().trim().ifBlank { "summarise this screen" }) }
+                val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, (8 * dp).toInt(), 0, (10 * dp).toInt()) }
+                fun actionPill(lbl: String, onClick: () -> Unit) = TextView(this).apply {
+                    text = lbl; setTextColor(primaryTxt); textSize = 12f; isSingleLine = true; gravity = Gravity.CENTER
+                    background = glassBg(pillFill, topBorder, 14f * dp, 2)
+                    layoutParams = LinearLayout.LayoutParams(0, (38 * dp).toInt(), 1f).apply { setMargins((3 * dp).toInt(), 0, (3 * dp).toInt(), 0) }
+                    setOnClickListener { onClick() }
                 }
-                val copyBtn = Button(this).apply {
-                    text = "Copy"; isAllCaps = false; textSize = 13f; setTextColor(primaryTxt)
-                    background = glassBg(pillFill, topBorder, 32f, 2)
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(6, 0, 4, 0) }
-                    setOnClickListener {
-                        (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                            .setPrimaryClip(android.content.ClipData.newPlainText("D-Cyph3r", lastHudAnswer))
-                        android.widget.Toast.makeText(this@PocketAccessibilityService, "Copied!", android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                }
-                                val projBtn = Button(this).apply {
-                    text = "+ Project"; isAllCaps = false; textSize = 13f; setTextColor(primaryTxt)
-                    background = glassBg(pillFill, accent, 32f, 2)
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.1f).apply { setMargins(4, 0, 4, 0) }
-                    setOnClickListener {
-                        if (lastHudAnswer.isBlank()) { android.widget.Toast.makeText(this@PocketAccessibilityService, "Ask a question first", android.widget.Toast.LENGTH_SHORT).show(); return@setOnClickListener }
-                        val cb = onSaveToProject
-                        if (cb == null) { android.widget.Toast.makeText(this@PocketAccessibilityService, "Open D-Cyph3r once", android.widget.Toast.LENGTH_SHORT).show(); return@setOnClickListener }
-                        cb.invoke(lastHudQuery.ifBlank { "HUD Note" }, lastHudQuery.ifBlank { "Screen query" }, lastHudAnswer)
-                        android.widget.Toast.makeText(this@PocketAccessibilityService, "Saved to New Project!", android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                }
-                                val pasteBtn = Button(this).apply {
-                    text = "Paste"; isAllCaps = false; textSize = 13f; setTextColor(primaryTxt)
-                    background = glassBg(pillFill, topBorder, 32f, 2)
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f).apply { setMargins(4, 0, 4, 0) }
-                    setOnClickListener {
-                        if (lastHudAnswer.isBlank()) return@setOnClickListener
-                        showPill()
-                        Handler(Looper.getMainLooper()).postDelayed({
-                            val res = pasteIntoActiveField(lastHudAnswer)
-                            android.widget.Toast.makeText(this@PocketAccessibilityService, res.take(40), android.widget.Toast.LENGTH_SHORT).show()
-                        }, 280L)
-                    }
-                }
-                btnRow.addView(askBtn); btnRow.addView(copyBtn); btnRow.addView(pasteBtn); btnRow.addView(projBtn)
-                panel.addView(header); panel.addView(chipRow); panel.addView(input); panel.addView(btnRow); panel.addView(scroll)
+                btnRow.addView(actionPill("⧉ Copy") {
+                    (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("D-Cyph3r", lastHudAnswer))
+                    android.widget.Toast.makeText(this@PocketAccessibilityService, "Copied!", android.widget.Toast.LENGTH_SHORT).show()
+                })
+                btnRow.addView(actionPill("⎘ Paste") {
+                    if (lastHudAnswer.isBlank()) return@actionPill
+                    showPill()
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        val res = pasteIntoActiveField(lastHudAnswer)
+                        android.widget.Toast.makeText(this@PocketAccessibilityService, res.take(40), android.widget.Toast.LENGTH_SHORT).show()
+                    }, 280L)
+                })
+                btnRow.addView(actionPill("+ Project") {
+                    if (lastHudAnswer.isBlank()) { android.widget.Toast.makeText(this@PocketAccessibilityService, "Ask a question first", android.widget.Toast.LENGTH_SHORT).show(); return@actionPill }
+                    val cb = onSaveToProject ?: run { android.widget.Toast.makeText(this@PocketAccessibilityService, "Open D-Cyph3r once", android.widget.Toast.LENGTH_SHORT).show(); return@actionPill }
+                    cb.invoke(lastHudQuery.ifBlank { "HUD Note" }, lastHudQuery.ifBlank { "Screen query" }, lastHudAnswer)
+                    android.widget.Toast.makeText(this@PocketAccessibilityService, "Saved to New Project!", android.widget.Toast.LENGTH_SHORT).show()
+                })
+
+                panel.addView(header); panel.addView(chipRow); panel.addView(cmdBar); panel.addView(btnRow); panel.addView(scroll)
                 wrap.addView(panel)
                 runCatching { wm.updateViewLayout(wrap, lp) }
             }
