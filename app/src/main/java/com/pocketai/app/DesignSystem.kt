@@ -349,6 +349,14 @@ fun AuroraShimmerCard(accentColor: Color, label: String = "", height: Dp = 165.d
     }
 }
 
+private fun cleanQuizMath(t: String): String = t
+    .replace("**", "").replace("$", "")
+    .replace("^2", "²").replace("^3", "³")
+    .replace(" * ", " · ")
+    .replace(Regex("(?i)\\bomega\\b"), "ω").replace(Regex("(?i)\\balpha\\b"), "α")
+    .replace(Regex("(?i)\\btau\\b"), "τ").replace(Regex("(?i)\\btheta\\b"), "θ")
+    .replace(Regex("(?i)\\bpi\\b"), "π").trim()
+
 @Composable
 fun InteractiveFlashcardsCard(rawText: String, accentColor: Color) {
     if (rawText.trim() == "[CARDS_LOADING]") { AuroraShimmerCard(accentColor, "Building Flashcards..."); return }
