@@ -1426,7 +1426,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         Regex("""(?i)^(?:/quiz\s+(.+)|.*\bquiz\b(?:\s+(?:me|us))?(?:\s+(?:on|about|for))?\s*(.*))$""").find(trimmed)?.takeIf { !trimmed.contains("quiz history", true) && !trimmed.startsWith("what is ", true) }?.let { qm ->
-            val topic = listOf(qm.groupValues[1], qm.groupValues[2], qm.groupValues[3]).firstOrNull { it.isNotBlank() }?.trim() ?: "General Knowledge"
+            val topic = listOf(qm.groupValues[1], qm.groupValues[2], qm.groupValues.getOrNull(3).orEmpty()).firstOrNull { it.isNotBlank() }?.trim() ?: "General Knowledge"
             appendMessage("You", trimmed)
             val cfg = _cloudConfig.value
             val useCloud = cfg.apiKey.isNotBlank() && !_offlineOnly.value && isOnline()
