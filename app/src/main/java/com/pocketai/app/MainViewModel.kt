@@ -1509,9 +1509,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         val c = Regex("(?im)^\\s*C[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim()
                         val d = Regex("(?im)^\\s*D[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim()
                         val optsList = listOfNotNull(a, b, c, d)
-                        val exp = Regex("(?im)^\\s*(?:EXP|Incorrect|Explanation)\\s*[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim()
+                        val exp = Regex("(?im)^\\s*(?:EXP|Explanation|Reason|Incorrect)\\s*[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim()
                             ?: Regex("(?im)Correct\\s*Answer\\s*[:.)]?\\s*[A-D][.):]?\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim().orEmpty()
-                        val ansL = Regex("(?im)^\\s*(?:ANS|Correct\\s*Answer)\\s*[:.)]?\\s*([A-D])").find(blk)?.groupValues?.get(1)?.uppercase()?.firstOrNull()
+                        val ansL = Regex("(?im)^\\s*(?:ANS|Answer|Correct\\s*Answer)\\s*[:.)]?\\s*([A-D])").find(blk)?.groupValues?.get(1)?.uppercase()?.firstOrNull()
                         val ansIdx = if (ansL != null) (ansL - 'A').coerceIn(0, optsList.lastIndex) else optsList.indexOfFirst { exp.contains(it, true) }.coerceAtLeast(0)
                         arr.put(org.json.JSONObject().put("q", q).put("opts", org.json.JSONArray(optsList)).put("ans", ansIdx).put("exp", exp))
                     }

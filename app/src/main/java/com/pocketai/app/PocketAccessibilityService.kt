@@ -90,7 +90,7 @@ class PocketAccessibilityService : AccessibilityService() {
             val uiSp = getSharedPreferences("pocketai_ui", Context.MODE_PRIVATE)
             val accent = uiSp.getLong("hudC1", getSharedPreferences("pocketai_cloud", Context.MODE_PRIVATE).getLong("themeAccent", 0xFFA855F7L)).toInt()
             val secHex = uiSp.getLong("hudC2", uiSp.getLong("secHex", 0xFFEC4899L)).toInt()
-            val glassA = (uiSp.getFloat("hudAlpha", 0.92f).coerceIn(0.60f, 0.98f) * 255).toInt()
+            val glassA = (uiSp.getFloat("hudAlpha", 0.95f).coerceIn(0.75f, 0.98f) * 255).toInt()
             val hudGlow = uiSp.getFloat("hudGlow", 0.65f).coerceIn(0f, 1f)
             val hudBorderA = (uiSp.getFloat("hudBorder", 0.35f).coerceIn(0.10f, 0.85f) * 255).toInt()
             val cardFill = Color.argb(glassA, 16, 15, 22)
@@ -119,7 +119,7 @@ class PocketAccessibilityService : AccessibilityService() {
                     canvas.save(); canvas.clipPath(path)
                     canvas.drawRect(b, bgP)
                     hazeP.shader = android.graphics.RadialGradient(b.centerX(), b.bottom - 10f * dp, b.width() * 0.72f,
-                        intArrayOf(Color.argb((165 * hudGlow).toInt(), Color.red(accent), Color.green(accent), Color.blue(accent)), Color.argb((60 * hudGlow).toInt(), 255, 255, 255), Color.TRANSPARENT),
+                        intArrayOf(Color.argb((185 * hudGlow).toInt(), 255, 255, 255), Color.argb((160 * hudGlow).toInt(), Color.red(accent), Color.green(accent), Color.blue(accent)), Color.TRANSPARENT),
                         floatArrayOf(0f, 0.42f, 1f), android.graphics.Shader.TileMode.CLAMP)
                     canvas.drawRect(b, hazeP)
                     canvas.restore()
@@ -281,8 +281,9 @@ class PocketAccessibilityService : AccessibilityService() {
 
                 listOf("≡ Summarize" to "summarise this screen", "↩ Reply" to "suggest 3 short replies to this chat", "⌕ Extract" to "extract key dates, links, numbers, and names from this screen").forEach { (lbl, qCmd) ->
                     chipRow.addView(TextView(this).apply {
-                        text = lbl; setTextColor(primaryTxt); textSize = 12f; isSingleLine = true; gravity = Gravity.CENTER
-                        background = glassBg(pillFill, topBorder, 14f * dp, 2)
+                        text = android.text.SpannableString(lbl).apply { setSpan(android.text.style.ForegroundColorSpan(accent), 0, 1, 0) }
+                        setTextColor(primaryTxt); textSize = 12f; isSingleLine = true; gravity = Gravity.CENTER
+                        background = glassBg(pillFill, topBorder, 10f * dp, 2)
                         setPadding((8 * dp).toInt(), (7 * dp).toInt(), (8 * dp).toInt(), (7 * dp).toInt())
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins((3 * dp).toInt(), 0, (3 * dp).toInt(), 0) }
                         setOnClickListener { runHudQuery(qCmd) }
@@ -292,7 +293,7 @@ class PocketAccessibilityService : AccessibilityService() {
                 val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, (8 * dp).toInt(), 0, (10 * dp).toInt()) }
                 fun actionPill(lbl: String, onClick: () -> Unit) = TextView(this).apply {
                     text = lbl; setTextColor(primaryTxt); textSize = 12f; isSingleLine = true; gravity = Gravity.CENTER
-                    background = glassBg(pillFill, topBorder, 14f * dp, 2)
+                    background = glassBg(pillFill, topBorder, 10f * dp, 2)
                     layoutParams = LinearLayout.LayoutParams(0, (38 * dp).toInt(), 1f).apply { setMargins((3 * dp).toInt(), 0, (3 * dp).toInt(), 0) }
                     setOnClickListener { onClick() }
                 }
