@@ -1500,6 +1500,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 var jsonMatch = Regex("\\[[\\s\\S]*\\]").find(raw)?.value.orEmpty()
                 var valid = runCatching { org.json.JSONArray(jsonMatch).length() > 0 }.getOrDefault(false)
+                if (!valid) {
+                    val objs = Regex("\\{[^{}]*\"q\"\\s*:[^{}]*\\}").findAll(raw).map { it.value }.toList()
+                    if (objs.isNotEmpty()) {
+                        val cand = "[${objs.joinToString(",")}]"
+                        if (runCatching { org.json.JSONArray(cand).length() > 0 }.getOrDefault(false)) { jsonMatch = cand; valid = true }
+                    }
+                }
                 if (!valid && (raw.contains("Q:", true) || Regex("(?m)^\\s*1\\.").containsMatchIn(raw))) {
                     val arr = org.json.JSONArray()
                     for (blk in raw.split(Regex("(?im)^(?=(?:Q\\s*:|\\d+[.)]\\s+))"))) {

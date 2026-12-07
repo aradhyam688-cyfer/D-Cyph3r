@@ -172,6 +172,12 @@ object CloudHelper {
                     .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text").trim()
             } catch (e: Exception) {
                 lastErr = e.message ?: "Error"
+                if (lastErr.contains("503") || lastErr.contains("UNAVAILABLE", true)) {
+                    Thread.sleep(900L)
+                    if (provider == CloudProvider.GEMINI && chosenModel != "gemini-3.5-flash-lite") {
+                        runCatching { return callGemini(k, "gemini-3.5-flash-lite", prompt) }
+                    }
+                }
                 if (lastErr.contains("429") || lastErr.contains("quota", true) || lastErr.contains("RESOURCE_EXHAUSTED", true)) {
                     exhaustedKeys[k] = System.currentTimeMillis(); continue
                 }
@@ -211,7 +217,7 @@ object CloudHelper {
 
     private fun callGemini(key: String, model: String, prompt: String): String {
         val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key")
-        val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
+        val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt))))).put("generationConfig", JSONObject().put("maxOutputTokens", 2048))
         val resp = postJson(url, body.toString(), emptyMap())
         return JSONObject(resp).getJSONArray("candidates").getJSONObject(0)
             .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text").trim()
