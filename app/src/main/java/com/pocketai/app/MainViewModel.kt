@@ -1024,6 +1024,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         runCatching { val jo = org.json.JSONObject(); m.forEach { (k, v) -> jo.put(k, v) }; macrosFile().writeText(jo.toString()) }
     }
 
+    fun getRoutines(): List<Pair<String, String>> = runCatching {
+        val arr = org.json.JSONArray(getApplication<Application>().getSharedPreferences("pocketai_rules", 0).getString("routines", "[]") ?: "[]")
+        (0 until arr.length()).map { i -> val o = arr.getJSONObject(i); o.getString("t") to o.getString("c") }
+    }.getOrDefault(emptyList())
+
+    fun addRoutine(timeHhMm: String, cmd: String) {
+        val ctx = getApplication<Application>()
+        val parts = timeHhMm.trim().split(":").mapNotNull { it.toIntOrNull() }
+        if (parts.size != 2 || cmd.isBlank()) return
+        val cal = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, parts[0].coerceIn(0, 23))
+            set(java.util.Calendar.MINUTE, parts[1].coerceIn(0, 59))
+            set(java.util.Calendar.SECOND, 0)
+            if (before(java.util.Calendar.getInstance())) add(java.util.Calendar.DAY_OF_MONTH, 1)
+        }
+        val pi = android.app.PendingIntent.getActivity(ctx, (timeHhMm + cmd).hashCode(), android.content.Intent(ctx, MainActivity::class.java).putExtra("wake_cmd", cmd).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP), android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+        (ctx.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager).setRepeating(android.app.AlarmManager.RTC_WAKEUP, cal.timeInMillis, android.app.AlarmManager.INTERVAL_DAY, pi)
+        val sp = ctx.getSharedPreferences("pocketai_rules", 0)
+        val arr = org.json.JSONArray(sp.getString("routines", "[]") ?: "[]").put(org.json.JSONObject().put("t", timeHhMm).put("c", cmd))
+        sp.edit().putString("routines", arr.toString()).apply()
+        appendMessage("Tool", "Scheduled daily routine at $timeHhMm: $cmd")
+    }
+
+    fun clearRoutines() { getApplication<Application>().getSharedPreferences("pocketai_rules", 0).edit().remove("routines").apply() }
+
     fun getSavedMacros(): Map<String, String> = loadMacros()
     fun deleteMacro(name: String) { val m = loadMacros(); if (m.remove(name.lowercase()) != null) saveMacros(m) }
 
@@ -1355,7 +1380,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 |• Device: ${_ramTemp.value}
                 |
                 |[Commands]
-                |• /help, /quiz <topic>, /macro save <name>, /vip <name>, /export pdf|csv|md <name>, /remember <fact>, /cloud <q>, /council <q>, /research <topic>
+                |• /help, /quiz <topic>, /cards <topic>, /macro save <name>, /vip <name>, /export pdf|csv|md <name>, /remember <fact>, /cloud <q>, /council <q>, /research <topic>
                 |• Email: "write an email to x@y.com about <topic>", "think and email...", "summarise my latest email", "summarise this email"
                 |• Notifications: "summarise notifications"
                 |• "call mamma" (asks WhatsApp or Phone)
@@ -1496,6 +1521,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val list = _messages.value.toMutableList()
                 val idx = list.indexOfLast { it.text == "[QUIZ_LOADING]" }
                 if (idx >= 0) { list[idx] = ChatMessage(role, finalTxt); _messages.value = list; messageDao.insert(MessageEntity(role = role, text = finalTxt)) }
+                else appendMessage(role, finalTxt)
+                _isGenerating.value = false
+            }
+            return
+        }
+        Regex("""(?i)^(?:/cards\s+(.+)|.*\bflashcards?\b(?:\s+(?:on|about|for))?\s*(.*))$""").find(trimmed)?.let { cm ->
+            val topic = cm.groupValues[1].ifBlank { cm.groupValues[2] }.trim().ifBlank { "General Knowledge" }
+            appendMessage("You", trimmed)
+            val cfg = _cloudConfig.value; val useCloud = cfg.apiKey.isNotBlank() && !_offlineOnly.value && isOnline()
+            val role = if (useCloud) "Cloud (${cfg.provider.label})" else "Assistant"
+            _messages.value = _messages.value + ChatMessage(role, "[CARDS_LOADING]"); _isGenerating.value = true
+            viewModelScope.launch(Dispatchers.IO) {
+                val nCards = if (useCloud) 6 else 3
+                val cPrompt = if (useCloud) "Create $nCards concise study flashcards on '$topic'. Output ONLY a JSON array of objects with keys f (front prompt) and b (short answer). Plain Unicode math, no markdown fences." else "Follow this format for $nCards flashcards on '$topic':\nFRONT: <question>\nBACK: <short answer>"
+                var raw = ""
+                if (useCloud) raw = runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, cPrompt) }.getOrDefault("")
+                else if (isLoaded) {
+                    suppressMainLlmCollector = true; runCatching { llamaHelper.stopPrediction(); delay(250L) }
+                    val buf = StringBuilder(); val doneSig = kotlinx.coroutines.CompletableDeferred<Unit>()
+                    val j = launch { _llmFlow.collect { ev -> when (ev) { is LlamaHelper.LLMEvent.Ongoing -> buf.append(ev.word); is LlamaHelper.LLMEvent.Done, is LlamaHelper.LLMEvent.Error -> doneSig.complete(Unit); else -> {} } } }
+                    runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); llamaHelper.predict("<|im_start|>user\n$cPrompt<|im_end|>\n<|im_start|>assistant\nFRONT: "); kotlinx.coroutines.withTimeoutOrNull(45000L) { doneSig.await() } }
+                    j.cancel(); suppressMainLlmCollector = false; raw = "FRONT: " + buf.toString()
+                }
+                var jm = Regex("\\[[\\s\\S]*\\]").find(raw)?.value.orEmpty()
+                var ok = runCatching { org.json.JSONArray(jm).length() > 0 }.getOrDefault(false)
+                if (!ok && raw.contains("FRONT:", true)) {
+                    val arr = org.json.JSONArray()
+                    for (blk in raw.split(Regex("(?im)^(?=FRONT\\s*:)"))) {
+                        val f = Regex("(?im)^FRONT\\s*:\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
+                        val b = Regex("(?im)^BACK\\s*:\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
+                        arr.put(org.json.JSONObject().put("f", f).put("b", b))
+                    }
+                    if (arr.length() > 0) { jm = arr.toString(); ok = true }
+                }
+                val finalTxt = if (ok) "[CARDS_DATA]$jm[/CARDS_DATA]" else raw.ifBlank { "Load a model or add an API key first." }
+                val list = _messages.value.toMutableList(); val i = list.indexOfLast { it.text == "[CARDS_LOADING]" }
+                if (i >= 0) { list[i] = ChatMessage(role, finalTxt); _messages.value = list; messageDao.insert(MessageEntity(role = role, text = finalTxt)) }
                 else appendMessage(role, finalTxt)
                 _isGenerating.value = false
             }

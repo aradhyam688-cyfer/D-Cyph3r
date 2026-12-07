@@ -135,6 +135,7 @@ fun VoiceWakeSheet(vm: MainViewModel, voice: VoiceController, voiceCfg: VoiceCon
     var pitch by remember { mutableStateOf(voiceCfg.pitch) }
     var rate by remember { mutableStateOf(voiceCfg.rate) }
     var wake by remember { mutableStateOf(voiceCfg.wakeMode) }
+    var liveLoop by remember { mutableStateOf(voice.liveLoop) }
     var langTag by remember { mutableStateOf(voiceCfg.langTag) }
     var metallic by remember { mutableStateOf(voiceCfg.metallic) }
     var useNeural by remember { mutableStateOf(voice.useNeuralVoice) }
@@ -160,6 +161,7 @@ fun VoiceWakeSheet(vm: MainViewModel, voice: VoiceController, voiceCfg: VoiceCon
             Slider(value = rate, onValueChange = { rate = it }, valueRange = 0.7f..1.4f, colors = SliderDefaults.colors(thumbColor = accentColor, activeTrackColor = accentColor))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("mix" to "Mix", "en-IN" to "EN", "hi-IN" to "HI", "pa-IN" to "PA").forEach { (tag, lbl) -> FilterChip(selected = langTag == tag, onClick = { langTag = tag }, label = { Text(lbl) }) } }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("Metallic Ultron Voice", color = Color(0xFFD1D5DB)); Switch(checked = metallic, onCheckedChange = { metallic = it }) }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("Hands-Free Live Voice Loop", color = Color(0xFFD1D5DB)); NeonToggle(liveLoop, accentColor) { liveLoop = it; voice.liveLoop = it } }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("Offline Neural Voice (Sherpa-ONNX)", color = Color(0xFFD1D5DB)); Switch(checked = useNeural, onCheckedChange = { useNeural = it }) }
             if (useNeural) {
                 NeuralVoiceEngine.voices.take(4).forEach { v ->

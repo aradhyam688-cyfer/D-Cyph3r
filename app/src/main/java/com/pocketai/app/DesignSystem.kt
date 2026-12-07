@@ -349,6 +349,37 @@ private fun cleanQuizMath(t: String): String = t
     .replace(Regex("(?i)\\bpi\\b"), "π").trim()
 
 @Composable
+fun InteractiveFlashcardsCard(rawText: String, accentColor: Color) {
+    if (rawText.trim() == "[CARDS_LOADING]") { AuroraShimmerCard(accentColor, "Building Flashcards..."); return }
+    val jsonStr = remember(rawText) { Regex("\\[CARDS_DATA\\]([\\s\\S]*?)\\[/CARDS_DATA\\]").find(rawText)?.groupValues?.get(1)?.trim().orEmpty() }
+    val cards = remember(jsonStr) {
+        runCatching {
+            val arr = org.json.JSONArray(jsonStr)
+            (0 until arr.length()).map { i -> val o = arr.getJSONObject(i); o.getString("f") to o.getString("b") }
+        }.getOrDefault(emptyList())
+    }
+    if (cards.isEmpty()) { RichProseBlock(rawText, accentColor, 14); return }
+    var idx by remember(jsonStr) { mutableStateOf(0) }
+    var flipped by remember(jsonStr, idx) { mutableStateOf(false) }
+    val (front, back) = cards[idx]
+    ObsidianCard(radius = 20.dp, bg = ObsidianTheme.Bg, glowColor = accentColor) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Card ${idx + 1} of ${cards.size}", style = MaterialTheme.typography.labelSmall, color = accentColor)
+            Text(if (flipped) "ANSWER" else "TAP TO FLIP", style = ObsidianTheme.Mono, color = ObsidianTheme.Muted)
+        }
+        Surface(color = if (flipped) accentColor.copy(alpha = 0.14f) else ObsidianTheme.Pill, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, if (flipped) accentColor.copy(alpha = 0.55f) else ObsidianTheme.TopLitBorder), modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp).clickable { flipped = !flipped }) {
+            Box(modifier = Modifier.padding(16.dp), contentAlignment = Alignment.Center) {
+                Text(cleanQuizMath(if (flipped) back else front), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (flipped) FontWeight.Normal else FontWeight.SemiBold), color = ObsidianTheme.TextPrimary)
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(enabled = idx > 0, onClick = { idx--; flipped = false }, modifier = Modifier.weight(1f)) { Text("Prev") }
+            Button(enabled = idx + 1 < cards.size, onClick = { idx++; flipped = false }, modifier = Modifier.weight(1f)) { Text("Next") }
+        }
+    }
+}
+
+@Composable
 fun InteractiveQuizCard(rawText: String, accentColor: Color) {
     if (rawText.trim() == "[QUIZ_LOADING]") {
         AuroraShimmerCard(accentColor, "Building AI Quiz...")
@@ -424,6 +455,7 @@ fun InteractiveQuizCard(rawText: String, accentColor: Color) {
 
 @Composable
 fun FormattedMessageView(rawText: String, accentColor: Color, fontSizeSp: Int) {
+    if (rawText.trim() == "[CARDS_LOADING]" || rawText.contains("[CARDS_DATA]")) { InteractiveFlashcardsCard(rawText, accentColor); return }
     if (rawText.trim() == "[QUIZ_LOADING]" || rawText.contains("[QUIZ_DATA]")) {
         val intro = rawText.substringBefore("[QUIZ_DATA]").trim()
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

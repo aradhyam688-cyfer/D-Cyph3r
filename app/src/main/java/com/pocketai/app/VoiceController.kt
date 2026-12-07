@@ -32,6 +32,7 @@ class VoiceController(
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var wakeMode = false
+    @Volatile var liveLoop = false
     private var wakeWord = prefs.getString("wakeWord", "ultron") ?: "ultron"
     private var sttLangTag = prefs.getString("lang", "mix") ?: "mix"
     var useNeuralVoice = prefs.getBoolean("use_neural", false)
@@ -66,7 +67,7 @@ class VoiceController(
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
                     override fun onDone(utteranceId: String?) {
-                        if (utteranceId == "ultron_wav") playMetallicWav() else mainHandler.post { val cb = onNextSpeakDone; onNextSpeakDone = null; cb?.invoke() }
+                        if (utteranceId == "ultron_wav") playMetallicWav() else if (liveLoop) mainHandler.postDelayed({ if (liveLoop) startListening() }, 400L) else mainHandler.post { val cb = onNextSpeakDone; onNextSpeakDone = null; cb?.invoke() }
                     }
                     @Deprecated("Deprecated")
                     override fun onError(utteranceId: String?) {}

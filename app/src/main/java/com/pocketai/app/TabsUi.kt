@@ -256,6 +256,22 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color, onP
                 }
             }
         }
+        var rTime by remember { mutableStateOf("08:00") }
+        var rCmd by remember { mutableStateOf("summarise notifications") }
+        var rTick by remember { mutableStateOf(0) }
+        val routines = remember(rTick) { vm.getRoutines() }
+        ObsidianCard {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Daily Routines (${routines.size})", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.TextPrimary)
+                if (routines.isNotEmpty()) TextButton(onClick = { vm.clearRoutines(); rTick++ }, contentPadding = PaddingValues(0.dp)) { Text("Clear", color = Color(0xFFFF6B6B)) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(value = rTime, onValueChange = { rTime = it }, label = { Text("HH:mm") }, singleLine = true, modifier = Modifier.width(86.dp))
+                OutlinedTextField(value = rCmd, onValueChange = { rCmd = it }, label = { Text("Command / Macro") }, singleLine = true, modifier = Modifier.weight(1f))
+                Button(onClick = { vm.addRoutine(rTime, rCmd); rTick++ }) { Text("Add") }
+            }
+            routines.forEach { (tm, cm) -> Text("• $tm -> $cm", style = ObsidianTheme.Mono, color = ObsidianTheme.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
         ObsidianCard {
             Text("LLM Council (/council <question>)", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.TextPrimary)
             Text("1. Members", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
