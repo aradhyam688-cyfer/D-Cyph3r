@@ -2306,7 +2306,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (!_isNavigating.value) return false
             svc.getCompressedScreen()
             if (attempt == 0) {
-                val visible = svc.findMatchingElements(query, skipEditable = true)
+                val visible = svc.findMatchingElements(query, skipEditable = true).filter { el -> el.displayLabel.substringBefore("\n").substringBefore("Yesterday").substringBefore("Today").take(34).contains(query, true) }
                 if (visible.size == 1) { appendMessage("Tool", svc.tap(visible.first().id)); delay(1200L); return true }
             }
             val inputId = svc.findTopEditableId()
