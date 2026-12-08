@@ -189,6 +189,7 @@ private fun GlassPillNavBar(activeTab: Int, accentColor: Color, borderColor: Col
                 }
             }
         }
+        }
     }
 }
 
