@@ -1436,6 +1436,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch(Dispatchers.IO) {
                 val webCtx = if (_liveWeb.value && !_offlineOnly.value && isOnline()) CloudHelper.fetchWebText(topic).take(if (useCloud) 1400 else 650) else ""
                 val webBlock = if (webCtx.isNotBlank()) "Verified facts:\n$webCtx\nUse these facts accurately.\n\n" else ""
+                val reqCount = Regex("""(?i)\b(\d{1,2})\s*(?:-\s*)?(?:questions?|mcqs?|qs?)\b""").find(trimmed)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 15)
                 val qCount = reqCount ?: if (useCloud) 5 else 3
                 val qPrompt = webBlock + if (useCloud) {
                     "Create EXACTLY $qCount questions (array length MUST be $qCount) for a multiple-choice quiz on '$topic'. Output ONLY a valid JSON array of $qCount objects with keys: q (string), opts (array of 4 short strings), ans (integer 0..3), exp (1 short sentence). Use plain Unicode math (no LaTeX). No markdown fences."
