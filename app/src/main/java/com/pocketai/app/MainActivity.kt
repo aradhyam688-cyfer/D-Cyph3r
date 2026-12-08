@@ -152,23 +152,33 @@ private fun GlassPillNavBar(activeTab: Int, accentColor: Color, borderColor: Col
         border = BorderStroke(1.dp, borderColor),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).height(54.dp)
     ) {
-        Row(modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            listOf(
-                Triple(0, Icons.Rounded.SmartToy, "Chat"),
-                Triple(1, Icons.Rounded.Build, "Tools"),
-                Triple(2, Icons.Rounded.BarChart, "Stats"),
-                Triple(3, Icons.Rounded.Info, "Updates")
-            ).forEach { (idx, icon, lbl) ->
-                val sel = activeTab == idx
-                val pillBg by animateColorAsState(if (sel) accentColor.copy(alpha = 0.24f) else Color(0x12FFFFFF), tween(220), label = "nbg")
-                val iconTint by animateColorAsState(if (sel) accentColor else Color(0xFF9C9CA8), tween(220), label = "ntint")
-                val sc by animateFloatAsState(if (sel) 1.06f else 0.96f, spring(dampingRatio = 0.6f, stiffness = 420f), label = "nsc")
-                Surface(
-                    color = pillBg,
-                    border = if (sel) BorderStroke(1.dp, accentColor.copy(alpha = 0.65f)) else null,
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.weight(if (sel && labelMode == 0) 1.35f else 1f).fillMaxHeight().padding(horizontal = 3.dp, vertical = 5.dp).graphicsLayer { scaleX = sc; scaleY = sc }.clickable { onSelect(idx) }
-                ) {
+        val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+        BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 5.dp)) {
+            val slotW = maxWidth / 4f
+            val indicatorX by animateDpAsState(targetValue = slotW * activeTab, animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f), label = "pillX")
+            Box(
+                modifier = Modifier.offset(x = indicatorX).width(slotW).fillMaxHeight().padding(horizontal = 2.dp)
+                    .background(accentColor.copy(alpha = 0.24f), RoundedCornerShape(24.dp))
+                    .border(1.dp, accentColor.copy(alpha = 0.65f), RoundedCornerShape(24.dp))
+            )
+            Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                listOf(
+                    Triple(0, Icons.Rounded.SmartToy, "Chat"),
+                    Triple(1, Icons.Rounded.Build, "Tools"),
+                    Triple(2, Icons.Rounded.BarChart, "Stats"),
+                    Triple(3, Icons.Rounded.Info, "Updates")
+                ).forEach { (idx, icon, lbl) ->
+                    val sel = activeTab == idx
+                    val iconTint by animateColorAsState(if (sel) accentColor else Color(0xFF9C9CA8), tween(220), label = "ntint")
+                    val sc by animateFloatAsState(if (sel) 1.05f else 0.96f, spring(dampingRatio = 0.82f, stiffness = 420f), label = "nsc")
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.weight(1f).fillMaxHeight().graphicsLayer { scaleX = sc; scaleY = sc }
+                            .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
+                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                onSelect(idx)
+                            }
+                    ) {
                     Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp).animateContentSize(spring(stiffness = 420f))) {
                         Icon(icon, contentDescription = lbl, tint = iconTint, modifier = Modifier.size(18.dp))
                         if (labelMode == 1 || (labelMode == 0 && sel)) {
@@ -433,9 +443,14 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                 targetState = activeTab,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 transitionSpec = {
-                    val dir = if (targetState > initialState) 1 else -1
-                    (slideInHorizontally(tween(240)) { dir * it / 6 } + fadeIn(tween(220))) togetherWith
-                        (slideOutHorizontally(tween(180)) { -dir * it / 6 } + fadeOut(tween(160)))
+                    val fwd = targetState > initialState
+                    val enterX = if (fwd) 28 else -28
+                    val exitX = if (fwd) -18 else 18
+                    (fadeIn(tween(220, delayMillis = 40, easing = FastOutSlowInEasing)) +
+                        slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { enterX } +
+                        androidx.compose.animation.scaleIn(initialScale = 0.985f, animationSpec = tween(260, easing = FastOutSlowInEasing))) togetherWith
+                        (fadeOut(tween(140, easing = LinearOutSlowInEasing)) +
+                        slideOutHorizontally(tween(180, easing = LinearOutSlowInEasing)) { exitX })
                 },
                 label = "tab_anim"
             ) { tabIdx ->
