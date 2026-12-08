@@ -337,6 +337,64 @@ object QuizStateStore {
 }
 
 @Composable
+fun AuroraShimmerCard(accentColor: Color, label: String = "", height: Dp = 165.dp) {
+    val inf = rememberInfiniteTransition(label = "shimmer")
+    val shift by inf.animateFloat(-0.15f, 1.15f, infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sx")
+    val sec = Color(ObsidianTheme.secondaryHex)
+    Surface(color = ObsidianTheme.Bg, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder), modifier = Modifier.fillMaxWidth().height(height)) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width; val h = size.height
+                drawRect(Brush.radialGradient(listOf(ObsidianTheme.Cyan.copy(alpha = 0.45f), Color.Transparent), center = Offset(w * (0.15f + 0.35f * shift), h * 0.85f), radius = w * 0.72f))
+                drawRect(Brush.radialGradient(listOf(ObsidianTheme.Purple.copy(alpha = 0.52f), Color.Transparent), center = Offset(w * (0.55f - 0.25f * shift), h * 0.65f), radius = w * 0.75f))
+                drawRect(Brush.radialGradient(listOf(accentColor.copy(alpha = 0.55f), sec.copy(alpha = 0.28f), Color.Transparent), center = Offset(w * (0.85f - 0.4f * shift), h * 0.90f), radius = w * 0.78f))
+                drawRect(Brush.radialGradient(listOf(ObsidianTheme.Pink.copy(alpha = 0.32f), Color.Transparent), center = Offset(w * shift, h * 0.20f), radius = w * 0.58f))
+            }
+            if (label.isNotBlank()) Text(label, modifier = Modifier.align(Alignment.Center), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = ObsidianTheme.TextPrimary.copy(alpha = 0.92f))
+        }
+    }
+}
+
+private fun cleanQuizMath(t: String): String = t
+    .replace("**", "").replace("$", "")
+    .replace("^2", "²").replace("^3", "³")
+    .replace(" * ", " · ")
+    .replace(Regex("(?i)\\bomega\\b"), "ω").replace(Regex("(?i)\\balpha\\b"), "α")
+    .replace(Regex("(?i)\\btau\\b"), "τ").replace(Regex("(?i)\\btheta\\b"), "θ")
+    .replace(Regex("(?i)\\bpi\\b"), "π").trim()
+
+@Composable
+fun InteractiveFlashcardsCard(rawText: String, accentColor: Color) {
+    if (rawText.trim() == "[CARDS_LOADING]") { AuroraShimmerCard(accentColor, "Building Flashcards..."); return }
+    val jsonStr = remember(rawText) { Regex("\\[CARDS_DATA\\]([\\s\\S]*?)\\[/CARDS_DATA\\]").find(rawText)?.groupValues?.get(1)?.trim().orEmpty() }
+    val cards = remember(jsonStr) {
+        runCatching {
+            val arr = org.json.JSONArray(jsonStr)
+            (0 until arr.length()).map { i -> val o = arr.getJSONObject(i); o.getString("f") to o.getString("b") }
+        }.getOrDefault(emptyList())
+    }
+    if (cards.isEmpty()) { RichProseBlock(rawText, accentColor, 14); return }
+    var idx by remember(jsonStr) { mutableStateOf(0) }
+    var flipped by remember(jsonStr, idx) { mutableStateOf(false) }
+    val (front, back) = cards[idx]
+    ObsidianCard(radius = 20.dp, bg = Color(0x550C0C12), glowColor = accentColor) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Card ${idx + 1} of ${cards.size}", style = MaterialTheme.typography.labelSmall, color = accentColor)
+            Text(if (flipped) "ANSWER" else "TAP TO FLIP", style = ObsidianTheme.Mono, color = ObsidianTheme.Muted)
+        }
+        Surface(color = if (flipped) accentColor.copy(alpha = 0.14f) else ObsidianTheme.Pill, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, if (flipped) SolidColor(accentColor.copy(alpha = 0.55f)) else ObsidianTheme.TopLitBorder), modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp).clickable { flipped = !flipped }) {
+            Box(modifier = Modifier.padding(16.dp), contentAlignment = Alignment.Center) {
+                Text(cleanQuizMath(if (flipped) back else front), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (flipped) FontWeight.Normal else FontWeight.SemiBold), color = ObsidianTheme.TextPrimary)
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(enabled = idx > 0, onClick = { idx--; flipped = false }, modifier = Modifier.weight(1f)) { Text("Prev") }
+            Button(enabled = idx + 1 < cards.size, onClick = { idx++; flipped = false }, modifier = Modifier.weight(1f)) { Text("Next") }
+        }
+    }
+}
+
+@Composable
 fun InteractiveQuizCard(rawText: String, accentColor: Color) {
     if (rawText.trim() == "[QUIZ_LOADING]") {
         AuroraShimmerCard(accentColor, "Building AI Quiz...")
