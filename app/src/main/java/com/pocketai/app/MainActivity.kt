@@ -450,7 +450,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                         slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { enterX } +
                         androidx.compose.animation.scaleIn(initialScale = 0.985f, animationSpec = tween(260, easing = FastOutSlowInEasing))) togetherWith
                         (fadeOut(tween(140, easing = LinearOutSlowInEasing)) +
-                        slideOutHorizontally(tween(180, easing = LinearOutSlowInEasing)) { exitX })
+                        slideOutHorizontally(tween(180, easing = LinearOutSlowInEasing)) { exitX }) using SizeTransform(clip = false)
                 },
                 label = "tab_anim"
             ) { tabIdx ->
