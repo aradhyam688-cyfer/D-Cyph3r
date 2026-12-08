@@ -2383,7 +2383,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val full = buildString {
                 append(_modelConfig.value.systemPrompt.ifBlank { "You are a helpful, accurate Android AI assistant." } + " Current date & time: ${java.text.SimpleDateFormat("EEEE, d MMM yyyy, h:mm a", java.util.Locale.ENGLISH).format(java.util.Date())}. Understand English, Hindi, Punjabi, and Hinglish/Punjabi-Hindi mixes, always reply in English.\n")
                 if (web.isNotBlank()) append("Live web facts:\n$web\nUse these facts accurately.\n")
-                val rc = buildRecentContext(6, 250); if (rc.isNotBlank()) append("$rc\n")
+                val rc = if (isFollowUpQuery(query)) buildRecentContext(6, 250) else ""; if (rc.isNotBlank()) append("$rc\n")
                 if (!screenContext.isNullOrBlank()) append("Screen context:\n$screenContext\n")
                 append("User request: $query")
             }
@@ -2551,6 +2551,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun continueLoopAfterTool(toolResult: String, waitMs: Long) {
         stepCount++; if (!_isNavigating.value || stepCount >= maxSteps) { _isNavigating.value = false; return }
         delay(waitMs); runNextStep(extraNote = "Previous tool result: $toolResult. Continue if needed, or reply in English.")
+    }
+
+    private fun isFollowUpQuery(query: String): Boolean {
+        val qLow = query.lowercase().trim()
+        val words = qLow.split(Regex("\\W+")).filter { it.length >= 2 }
+        if (words.size <= 5) return true
+        if (Regex("(?i)\\b(it|that|this|they|them|those|these|above|previous|same|again|also|more|else|why|continue|elaborate|simplify|fix|error)\\b").containsMatchIn(qLow)) return true
+        val lastTxt = _messages.value.filter { it.role != "Tool" && it.text.isNotBlank() }.takeLast(3).dropLast(1).joinToString(" ") { it.text.lowercase() }
+        val stop = setOf("what", "when", "where", "which", "with", "from", "have", "about", "explain", "write", "make", "tell", "give")
+        return words.any { it.length >= 4 && it !in stop && lastTxt.contains(it) }
     }
 
     private fun buildRecentContext(maxMsgs: Int = 6, maxCharsEach: Int = 220): String {
