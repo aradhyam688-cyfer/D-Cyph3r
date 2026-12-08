@@ -1434,8 +1434,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _messages.value = _messages.value + ChatMessage(role, "[QUIZ_LOADING]")
             _isGenerating.value = true
             viewModelScope.launch(Dispatchers.IO) {
-                val qCount = if (useCloud) 5 else 3
-                val qPrompt = if (useCloud) {
+                val webCtx = if (_liveWeb.value && !_offlineOnly.value && isOnline()) CloudHelper.fetchWebText(topic).take(if (useCloud) 1400 else 650) else ""
+                val webBlock = if (webCtx.isNotBlank()) "Verified facts:\n$webCtx\nUse these facts accurately.\n\n" else ""
+                val qCount = reqCount ?: if (useCloud) 5 else 3
+                val qPrompt = webBlock + if (useCloud) {
                     "Create EXACTLY $qCount questions (array length MUST be $qCount) for a multiple-choice quiz on '$topic'. Output ONLY a valid JSON array of $qCount objects with keys: q (string), opts (array of 4 short strings), ans (integer 0..3), exp (1 short sentence). Use plain Unicode math (no LaTeX). No markdown fences."
                 } else {
                     "Follow this EXACT MCQ template (no Python, no extra intro):\nQ: Example question?\nA: Option one\nB: Option two\nC: Option three\nD: Option four\nANS: C\nEXP: Right: Option three is correct. Wrong: Others are incorrect.\n\nWrite $qCount factual MCQs on '$topic':"
