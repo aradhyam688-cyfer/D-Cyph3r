@@ -446,13 +446,11 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 transitionSpec = {
                     val fwd = targetState > initialState
-                    val enterX = if (fwd) 28 else -28
-                    val exitX = if (fwd) -18 else 18
-                    (fadeIn(tween(220, delayMillis = 40, easing = FastOutSlowInEasing)) +
-                        slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { enterX } +
-                        androidx.compose.animation.scaleIn(initialScale = 0.985f, animationSpec = tween(260, easing = FastOutSlowInEasing))) togetherWith
-                        (fadeOut(tween(140, easing = LinearOutSlowInEasing)) +
-                        slideOutHorizontally(tween(180, easing = LinearOutSlowInEasing)) { exitX }) using SizeTransform(clip = false)
+                    (fadeIn(tween(260, delayMillis = 50, easing = FastOutSlowInEasing)) +
+                        slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { if (fwd) it / 4 else -it / 4 } +
+                        androidx.compose.animation.scaleIn(initialScale = 0.96f, animationSpec = tween(320, easing = FastOutSlowInEasing))) togetherWith
+                        (fadeOut(tween(180, easing = LinearOutSlowInEasing)) +
+                        slideOutHorizontally(tween(220, easing = LinearOutSlowInEasing)) { if (fwd) -it / 6 else it / 6 }) using SizeTransform(clip = false)
                 },
                 label = "tab_anim"
             ) { tabIdx ->

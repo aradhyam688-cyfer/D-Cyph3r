@@ -339,18 +339,30 @@ object QuizStateStore {
 @Composable
 fun AuroraShimmerCard(accentColor: Color, label: String = "", height: Dp = 165.dp) {
     val inf = rememberInfiniteTransition(label = "shimmer")
-    val shift by inf.animateFloat(-0.15f, 1.15f, infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sx")
+    val pulse by inf.animateFloat(0f, 1f, infiniteRepeatable(tween((2200 / ObsidianTheme.driftSpeed.coerceAtLeast(0.4f)).toInt(), easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
     val sec = Color(ObsidianTheme.secondaryHex)
-    Surface(color = ObsidianTheme.Bg, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder), modifier = Modifier.fillMaxWidth().height(height)) {
+    val rimBorder = Brush.linearGradient(
+        listOf(
+            Color.White.copy(alpha = 0.48f),
+            accentColor.copy(alpha = 0.62f),
+            Color.White.copy(alpha = 0.16f),
+            sec.copy(alpha = 0.45f)
+        )
+    )
+    Surface(
+        color = Color(0xE807070B),
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.2.dp, rimBorder),
+        modifier = Modifier.fillMaxWidth().height(height)
+    ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width; val h = size.height
-                drawRect(Brush.radialGradient(listOf(ObsidianTheme.Cyan.copy(alpha = 0.45f), Color.Transparent), center = Offset(w * (0.15f + 0.35f * shift), h * 0.85f), radius = w * 0.72f))
-                drawRect(Brush.radialGradient(listOf(ObsidianTheme.Purple.copy(alpha = 0.52f), Color.Transparent), center = Offset(w * (0.55f - 0.25f * shift), h * 0.65f), radius = w * 0.75f))
-                drawRect(Brush.radialGradient(listOf(accentColor.copy(alpha = 0.55f), sec.copy(alpha = 0.28f), Color.Transparent), center = Offset(w * (0.85f - 0.4f * shift), h * 0.90f), radius = w * 0.78f))
-                drawRect(Brush.radialGradient(listOf(ObsidianTheme.Pink.copy(alpha = 0.32f), Color.Transparent), center = Offset(w * shift, h * 0.20f), radius = w * 0.58f))
+                drawRect(Brush.radialGradient(listOf(accentColor.copy(alpha = 0.36f + 0.14f * pulse), Color.Transparent), center = Offset(w * (0.08f + 0.10f * pulse), h * 0.12f), radius = w * 0.58f))
+                drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.14f + 0.08f * pulse), accentColor.copy(alpha = 0.22f), Color.Transparent), center = Offset(w * (0.16f + 0.12f * pulse), h * 0.96f), radius = w * 0.56f))
+                drawRect(Brush.radialGradient(listOf(sec.copy(alpha = 0.20f + 0.10f * (1f - pulse)), accentColor.copy(alpha = 0.24f), Color.Transparent), center = Offset(w * (0.92f - 0.10f * pulse), h * 0.88f), radius = w * 0.62f))
             }
-            if (label.isNotBlank()) Text(label, modifier = Modifier.align(Alignment.Center), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = ObsidianTheme.TextPrimary.copy(alpha = 0.92f))
+            if (label.isNotBlank()) Text(label, modifier = Modifier.align(Alignment.Center), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium), color = ObsidianTheme.TextPrimary.copy(alpha = 0.94f))
         }
     }
 }
