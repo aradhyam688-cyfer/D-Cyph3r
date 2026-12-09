@@ -1456,9 +1456,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val reqCount = Regex("""(?i)\b(\d{1,2})\s*(?:-\s*)?(?:questions?|mcqs?|qs?)\b""").find(trimmed)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 15)
                 val qCount = reqCount ?: if (useCloud) 5 else 3
                 val qPrompt = webBlock + if (useCloud) {
-                    "Create EXACTLY $qCount questions (array length MUST be $qCount) for a multiple-choice quiz on '$topic'. Output ONLY a valid JSON array of $qCount objects with keys: q (string), opts (array of 4 short strings), ans (integer 0..3), exp (1 short sentence). Use plain Unicode math (no LaTeX). No markdown fences."
+                    "Create EXACTLY $qCount questions (array length MUST be $qCount) for a multiple-choice quiz on '$topic'. Output ONLY a valid JSON array of $qCount objects with keys: q (string), opts (array of 4 short strings), ans (integer 0..3), hint (1 short formula or clue WITHOUT revealing the answer), exp (1 short final solution sentence, no self-corrections). Use plain Unicode math (no LaTeX). No markdown fences."
                 } else {
-                    "Follow this EXACT MCQ template (no Python, no extra intro):\nQ: Example question?\nA: Option one\nB: Option two\nC: Option three\nD: Option four\nANS: C\nEXP: Right: Option three is correct. Wrong: Others are incorrect.\n\nWrite $qCount factual MCQs on '$topic':"
+                    "Output $qCount MCQs in this EXACT format (every question MUST have A:, B:, C:, D:, ANS:, EXP:):\nQ: Example question?\nA: Option one\nB: Option two\nC: Option three\nD: Option four\nANS: C\nEXP: Brief reason why C is right.\n\nWrite $qCount factual MCQs on '$topic':"
                 }
                 var raw = ""
                 if (useCloud) {

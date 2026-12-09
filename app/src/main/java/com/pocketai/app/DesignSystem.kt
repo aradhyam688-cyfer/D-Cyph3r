@@ -427,7 +427,7 @@ fun InteractiveQuizCard(rawText: String, accentColor: Color) {
                 val o = arr.getJSONObject(i)
                 val optsArr = o.getJSONArray("opts")
                 val opts = (0 until optsArr.length()).map { j -> optsArr.getString(j) }
-                listOf(o.getString("q"), o.optInt("ans", 0).toString(), o.optString("exp", "")) to opts
+                listOf(o.getString("q"), o.optInt("ans", 0).toString(), o.optString("exp", ""), o.optString("hint", "")) to opts
             }
         }.getOrDefault(emptyList())
     }
@@ -496,10 +496,10 @@ fun InteractiveQuizCard(rawText: String, accentColor: Color) {
             }
         } else {
             val (meta, opts) = items[idx]
-            val qText = cleanQuizMath(meta[0]); val ansIdx = meta[1].toIntOrNull() ?: 0; val expText = meta[2]
+            val qText = cleanQuizMath(meta[0]); val ansIdx = meta[1].toIntOrNull() ?: 0; val expText = meta[2]; val hintText = meta.getOrNull(3).orEmpty()
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Surface(color = Color(0x28FFFFFF), shape = RoundedCornerShape(50), border = BorderStroke(1.dp, Color(0x28FFFFFF))) {
-                    Text(topic.take(22), modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.TextPrimary, maxLines = 1)
+                    Text(topic.take(28), modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.TextPrimary, maxLines = 1)
                 }
                 Row(modifier = Modifier.weight(1f).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
                     items.indices.forEach { si ->
@@ -510,10 +510,17 @@ fun InteractiveQuizCard(rawText: String, accentColor: Color) {
             }
             Text(qText, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = ObsidianTheme.TextPrimary)
             val shownExp = expText.ifBlank { "Correct answer: ${'A' + ansIdx}. ${opts.getOrNull(ansIdx).orEmpty()}" }
-            Surface(onClick = { showFormula = !showFormula }, shape = RoundedCornerShape(10.dp), color = Color(0x20FFFFFF), border = BorderStroke(1.dp, Color(0x26FFFFFF))) {
-                Text(if (showFormula) "▾ Hide Formula / Hint" else "▸ Show Formula / Hint", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+            if (picked == null && hintText.isNotBlank()) {
+                Surface(onClick = { showFormula = !showFormula }, shape = RoundedCornerShape(10.dp), color = Color(0x20FFFFFF), border = BorderStroke(1.dp, Color(0x26FFFFFF))) {
+                    Text(if (showFormula) "▾ Hide Formula / Hint" else "▸ Show Formula / Hint", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+                }
+                if (showFormula) {
+                    Surface(color = Color(0x361A1726), shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder), modifier = Modifier.fillMaxWidth()) {
+                        Text(cleanQuizMath(hintText), modifier = Modifier.padding(10.dp), style = MaterialTheme.typography.labelSmall, color = Color(0xFFD1D5DB))
+                    }
+                }
             }
-            if (showFormula || picked != null) {
+            if (picked != null) {
                 Surface(color = Color(0x361A1726), shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder), modifier = Modifier.fillMaxWidth()) {
                     Text(cleanQuizMath(shownExp), modifier = Modifier.padding(10.dp), style = MaterialTheme.typography.labelSmall, color = Color(0xFFD1D5DB))
                 }
