@@ -1484,14 +1484,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val arr = org.json.JSONArray()
                     for (blk in raw.split(Regex("(?im)^(?=(?:Q\\s*:|\\d+[.)]\\s+))"))) {
                         val q = Regex("(?im)^(?:Q\\s*:|\\d+[.)])\\s*(.+)$").find(blk)?.groupValues?.get(1)?.replace("**", "")?.trim() ?: continue
-                        val a = Regex("(?im)^\\s*A[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
-                        val b = Regex("(?im)^\\s*B[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
-                        val c = Regex("(?im)^\\s*C[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim()
-                        val d = Regex("(?im)^\\s*D[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim()
+                        val a = Regex("(?im)^\\s*A[.):]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
+                        val b = Regex("(?im)^\\s*B[.):]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
+                        val c = Regex("(?im)^\\s*C[.):]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim()
+                        val d = Regex("(?im)^\\s*D[.):]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim()
                         val optsList = listOfNotNull(a, b, c, d)
-                        val exp = Regex("(?im)^\\s*(?:EXP|Explanation|Reason|Incorrect)\\s*[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim()
-                            ?: Regex("(?im)Correct\\s*Answer\\s*[:.)]?\\s*[A-D][.):]?\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim().orEmpty()
-                        val ansL = Regex("(?im)^\\s*(?:ANS|Answer|Correct\\s*Answer)\\s*[:.)]?\\s*([A-D])").find(blk)?.groupValues?.get(1)?.uppercase()?.firstOrNull()
+                        val exp = Regex("(?im)^\\s*(?:EXP|Explanation|Reason|Incorrect)\\s*[.):]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim()
+                            ?: Regex("(?im)Correct\\s*Answer\\s*[.):]?\\s*[A-D][.):]?\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim().orEmpty()
+                        val ansL = Regex("(?im)^\\s*(?:ANS|Answer|Correct\\s*Answer)\\s*[.):]?\\s*([A-D])").find(blk)?.groupValues?.get(1)?.uppercase()?.firstOrNull()
                         val ansIdx = if (ansL != null) (ansL - 'A').coerceIn(0, optsList.lastIndex) else optsList.indexOfFirst { exp.contains(it, true) }.coerceAtLeast(0)
                         arr.put(org.json.JSONObject().put("q", q).put("opts", org.json.JSONArray(optsList)).put("ans", ansIdx).put("exp", exp))
                     }
@@ -1540,14 +1540,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val arr = org.json.JSONArray()
                     for (blk in raw.split(Regex("(?im)^(?=(?:Q\\s*:|\\d+[.)]\\s+))"))) {
                         val q = Regex("(?im)^(?:Q\\s*:|\\d+[.)])\\s*(.+)$").find(blk)?.groupValues?.get(1)?.replace("**", "")?.trim() ?: continue
-                        val a = Regex("(?im)^\\s*A[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
-                        val b = Regex("(?im)^\\s*B[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
-                        val c = Regex("(?im)^\\s*C[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim()
-                        val d = Regex("(?im)^\\s*D[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim()
+                        val a = Regex("(?im)^\\s*A[.):]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
+                        val b = Regex("(?im)^\\s*B[.):]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim() ?: continue
+                        val c = Regex("(?im)^\\s*C[.):]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim()
+                        val d = Regex("(?im)^\\s*D[.):]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim()
                         val optsList = listOfNotNull(a, b, c, d)
-                        val exp = Regex("(?im)^\\s*(?:EXP|Explanation|Reason|Incorrect)\\s*[:.)]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim()
-                            ?: Regex("(?im)Correct\\s*Answer\\s*[:.)]?\\s*[A-D][.):]?\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim().orEmpty()
-                        val ansL = Regex("(?im)^\\s*(?:ANS|Answer|Correct\\s*Answer)\\s*[:.)]?\\s*([A-D])").find(blk)?.groupValues?.get(1)?.uppercase()?.firstOrNull()
+                        val exp = Regex("(?im)^\\s*(?:EXP|Explanation|Reason|Incorrect)\\s*[.):]\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim()
+                            ?: Regex("(?im)Correct\\s*Answer\\s*[.):]?\\s*[A-D][.):]?\\s*(.+)$").find(blk)?.groupValues?.get(1)?.trim().orEmpty()
+                        val ansL = Regex("(?im)^\\s*(?:ANS|Answer|Correct\\s*Answer)\\s*[.):]?\\s*([A-D])").find(blk)?.groupValues?.get(1)?.uppercase()?.firstOrNull()
                         val ansIdx = if (ansL != null) (ansL - 'A').coerceIn(0, optsList.lastIndex) else optsList.indexOfFirst { exp.contains(it, true) }.coerceAtLeast(0)
                         arr.put(org.json.JSONObject().put("q", q).put("opts", org.json.JSONArray(optsList)).put("ans", ansIdx).put("exp", exp))
                     }
