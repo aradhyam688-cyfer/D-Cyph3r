@@ -1434,8 +1434,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _messages.value = _messages.value + ChatMessage(role, "[QUIZ_LOADING]")
             _isGenerating.value = true
             viewModelScope.launch(Dispatchers.IO) {
-                val webCtx = if (_liveWeb.value && !_offlineOnly.value && isOnline()) CloudHelper.fetchWebText(topic).take(if (useCloud) 1400 else 650) else ""
-                val webBlock = if (webCtx.isNotBlank()) "Verified facts:\n$webCtx\nUse these facts accurately.\n\n" else ""
+                val msgsSnap = _messages.value.dropLast(1)
+                val asksImgOrDoc = Regex("""(?i)\b(?:this|above|image|photo|pic(?:ture)?|screenshot|doc(?:ument)?|pdf|file|notes?)\b""").containsMatchIn(trimmed)
+                val recentImgIdx = msgsSnap.indexOfLast { it.role == "You" && it.text.startsWith("[Image]") }
+                val imgCtx = if (recentImgIdx != -1 && (asksImgOrDoc || msgsSnap.lastIndex - recentImgIdx <= 3)) {
+                    msgsSnap.drop(recentImgIdx + 1).firstOrNull { (it.role == "Assistant" || it.role.startsWith("Cloud")) && it.text.isNotBlank() && !it.text.startsWith("{") && !it.text.startsWith("[") }?.text?.take(if (useCloud) 2400 else 1000).orEmpty()
+                } else ""
+                val allChunks = runCatching { knowledgeDao.getAll() }.getOrDefault(emptyList())
+                val docCtx = if (allChunks.isNotEmpty()) {
+                    val words = topic.lowercase().split(Regex("\\W+")).filter { it.length > 2 && it !in setOf("this", "the", "from", "about", "document", "pdf", "file", "notes") }
+                    val matched = if (words.isNotEmpty()) allChunks.filter { c -> words.any { c.content.contains(it, true) || c.docName.contains(it, true) } } else emptyList()
+                    val chosen = if (matched.isNotEmpty()) matched else if (asksImgOrDoc) { val latestDoc = allChunks.maxByOrNull { it.timestamp }?.docName; allChunks.filter { it.docName == latestDoc } } else emptyList()
+                    chosen.take(if (useCloud) 6 else 3).joinToString("\n") { "[${it.docName}] ${it.content}" }.take(if (useCloud) 2400 else 1000)
+                } else ""
+                val localSrcCtx = listOf(imgCtx, docCtx).filter { it.isNotBlank() }.joinToString("\n\n")
+                val webCtx = if (localSrcCtx.isBlank() && _liveWeb.value && !_offlineOnly.value && isOnline()) CloudHelper.fetchWebText(topic).take(if (useCloud) 1400 else 650) else ""
+                val webBlock = listOfNotNull(
+                    localSrcCtx.takeIf { it.isNotBlank() }?.let { "Source material:\n$it\nBase the quiz strictly on this material.\n\n" },
+                    webCtx.takeIf { it.isNotBlank() }?.let { "Verified facts:\n$it\nUse these facts accurately.\n\n" }
+                ).joinToString("")
                 val reqCount = Regex("""(?i)\b(\d{1,2})\s*(?:-\s*)?(?:questions?|mcqs?|qs?)\b""").find(trimmed)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 15)
                 val qCount = reqCount ?: if (useCloud) 5 else 3
                 val qPrompt = webBlock + if (useCloud) {
