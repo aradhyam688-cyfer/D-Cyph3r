@@ -554,7 +554,26 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                             }
                         }
                         else -> Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-                            Surface(color = dynGlass, shape = RoundedCornerShape(dynCorner, dynCorner, dynCorner, 4.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
+                            val isLoadCard = msg.text == "[QUIZ_LOADING]" || msg.text == "[CARDS_LOADING]" || (msg.text.isBlank() && isGenerating)
+                            if (isLoadCard) {
+                                val loadTxt = when (msg.text) {
+                                    "[QUIZ_LOADING]" -> "Building AI Quiz..."
+                                    "[CARDS_LOADING]" -> "Building Flashcards..."
+                                    else -> ""
+                                }
+                                AuroraShimmerCard(
+                                    accentColor = accentColor,
+                                    label = loadTxt,
+                                    height = 176.dp,
+                                    shape = RoundedCornerShape(dynCorner, dynCorner, dynCorner, 4.dp),
+                                    headerContent = {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Text(if (msg.role == "Assistant") voiceCfg.agentName else msg.role, style = MaterialTheme.typography.labelSmall, color = accentColor)
+                                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = Color(0xFF9C9CA8), modifier = Modifier.size(15.dp))
+                                        }
+                                    }
+                                )
+                            } else Surface(color = dynGlass, shape = RoundedCornerShape(dynCorner, dynCorner, dynCorner, 4.dp), border = BorderStroke(1.dp, dynBorder), modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                         Text(if (msg.role == "Assistant") voiceCfg.agentName else msg.role, style = MaterialTheme.typography.labelSmall, color = accentColor)
