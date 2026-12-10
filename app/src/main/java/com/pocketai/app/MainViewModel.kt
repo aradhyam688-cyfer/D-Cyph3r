@@ -279,7 +279,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val maxSteps = 6
     private val openAppRegex = Regex("""\[TOOL:\s*open_app\|package=[^\]]+\]""")
 
+    private fun isAppInForeground(): Boolean {
+        val am = getApplication<Application>().getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager ?: return true
+        val pkg = getApplication<Application>().packageName
+        return am.runningAppProcesses?.any {
+            it.processName == pkg && it.importance == android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        } ?: true
+    }
+
     init {
+        viewModelScope.launch {
+            var wasGen = false
+            _isGenerating.collect { gen ->
+                if (wasGen && !gen && !isAppInForeground()) {
+                    val last = _messages.value.lastOrNull { (it.role == "Assistant" || it.role.startsWith("Cloud")) && it.text.isNotBlank() && !it.text.startsWith("[") }
+                    if (last != null) {
+                        val preview = when {
+                            last.text.contains("```quiz") -> "Your interactive AI quiz is ready!"
+                            last.text.contains("```cards") -> "Your flashcards are ready!"
+                            else -> last.text.replace(Regex("```[\\s\\S]*?```"), "[Code]").take(160)
+                        }
+                        WakeWordService.postReply(getApplication(), _voiceConfig.value.agentName, preview)
+                    }
+                }
+                wasGen = gen
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             _messages.value = messageDao.getAll().map { ChatMessage(it.role, it.text) }
             cachedFacts = memoryDao.getAll().map { it.fact }
