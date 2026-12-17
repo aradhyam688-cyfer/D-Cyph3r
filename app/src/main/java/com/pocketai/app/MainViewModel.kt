@@ -1884,10 +1884,58 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val ocrText = OcrHelper.extractTextFromUri(getApplication(), uri)
             if (ocrText.isBlank()) { appendMessage("Assistant", "No readable text found in image (load a Vision GGUF + mmproj for visual understanding)."); return@launch }
             appendMessage("Tool", "OCR extracted ${ocrText.length} chars")
-            val prompt = "Summarize and explain ONLY the extracted image text below in plain sentences (do NOT write Python or OCR code):\n${ocrText.take(1400)}"
+            val prompt = "$userPrompt\n\nExtracted image text below (answer in plain sentences, do NOT write Python or OCR code):\n${ocrText.take(1400)}"
             if (isLoaded) { _isNavigating.value = true; activeGoal = userPrompt; runNextStep(extraNote = prompt) }
             else if (_cloudConfig.value.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
             else appendMessage("Assistant", ocrText)
+        }
+    }
+
+    fun analyzeImagesUris(uris: List<Uri>, userPrompt: String = "Describe and extract all important text/details from these images.") {
+        if (uris.isEmpty()) return
+        if (uris.size == 1) { analyzeImageUri(uris.first(), userPrompt); return }
+        val tag = "[${uris.size} Images]"
+        appendMessage("You", "$tag $userPrompt")
+        _isGenerating.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val cfgI = _cloudConfig.value
+                if (cfgI.provider == CloudProvider.GEMINI && cfgI.apiKey.isNotBlank() && !_offlineOnly.value && isOnline()) {
+                    val media = uris.mapNotNull { u ->
+                        OcrHelper.downscaleImageToTempFile(getApplication(), u, 1280)?.let { f ->
+                            "image/jpeg" to android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP)
+                        }
+                    }
+                    if (media.isNotEmpty()) {
+                        val ans = CloudHelper.askGeminiMultiMedia(cfgI.apiKey, cfgI.model, userPrompt, media)
+                        _messages.value = _messages.value + ChatMessage("Cloud (Gemini)", ans)
+                        messageDao.insert(MessageEntity(role = "Cloud (Gemini)", text = ans))
+                        return@launch
+                    }
+                }
+                val ocrParts = uris.mapIndexedNotNull { idx, u ->
+                    val t = OcrHelper.extractTextFromUri(getApplication(), u).trim()
+                    if (t.isNotBlank()) "[Image ${idx + 1}]
+${t.take(900)}" else null
+                }
+                if (ocrParts.isEmpty()) {
+                    appendMessage("Assistant", "No readable text found in the attached images (enable Gemini Cloud for visual understanding).")
+                    return@launch
+                }
+                val combined = ocrParts.joinToString("
+
+")
+                appendMessage("Tool", "OCR extracted ${combined.length} chars across ${ocrParts.size} images")
+                val prompt = "$userPrompt
+
+Extracted text from attached images (answer in plain sentences, no Python/OCR code):
+$combined"
+                if (isLoaded) { _isNavigating.value = true; activeGoal = userPrompt; runNextStep(extraNote = prompt) }
+                else if (cfgI.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
+                else appendMessage("Assistant", combined)
+            } finally {
+                if (!_isNavigating.value) _isGenerating.value = false
+            }
         }
     }
 

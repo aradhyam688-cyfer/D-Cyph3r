@@ -261,20 +261,30 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
     val dbgWait by vm.debugWaiting.collectAsState()
     val floatMode by vm.floatingMode.collectAsState()
     var showAttachMenu by remember { mutableStateOf(false) }
+    val stagedImages = remember { mutableStateListOf<android.net.Uri>() }
     val camLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
         if (bmp != null) {
             val f = java.io.File(context.cacheDir, "cam_${System.currentTimeMillis()}.jpg")
             f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
-            vm.analyzeImageUri(android.net.Uri.fromFile(f))
+            stagedImages.add(android.net.Uri.fromFile(f))
         }
     }
-    val attachPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { val mt = context.contentResolver.getType(it).orEmpty(); if (mt.startsWith("image/")) vm.analyzeImageUri(it) else vm.attachDocumentUri(it) } }
+    val attachPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { it ->
+            val mt = context.contentResolver.getType(it).orEmpty()
+            if (mt.startsWith("image/")) {
+                if (it !in stagedImages) stagedImages.add(it)
+            } else {
+                vm.attachDocumentUri(it)
+            }
+        }
+    }
     val kbPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.importKnowledgeDoc(it, it.lastPathSegment ?: "doc") } }
     val vlmPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION); vm.saveVisionConfig(vm.visionConfig.value.copy(modelUri = it.toString(), modelName = it.lastPathSegment ?: "VLM")) } }
     val mmprojPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION); vm.saveVisionConfig(vm.visionConfig.value.copy(mmprojUri = it.toString())) } }
     LaunchedEffect(initialStream) {
         if (initialStream != null) {
-            if (initialMime.startsWith("image/")) vm.analyzeImageUri(initialStream)
+            if (initialMime.startsWith("image/")) { if (initialStream !in stagedImages) stagedImages.add(initialStream) }
             else if (initialMime == "application/pdf") vm.importKnowledgeDoc(initialStream, "shared.pdf")
         }
     }
@@ -615,12 +625,80 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                     DropdownMenuItem(text = { Text("PDF / Document", color = Color.White) }, leadingIcon = { Icon(Icons.Rounded.Description, null, tint = Color(0xFFA78BFA)) }, onClick = { showAttachMenu = false; kbPicker.launch(arrayOf("*/*")) })
                 }
             }
+            if (stagedImages.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    stagedImages.forEach { uri ->
+                        val thumb by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, uri) {
+                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                runCatching {
+                                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                                        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 }
+                                        android.graphics.BitmapFactory.decodeStream(stream, null, opts)?.asImageBitmap()
+                                    }
+                                }.getOrNull()
+                            }
+                        }
+                        Box(modifier = Modifier.size(58.dp)) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = ObsidianTheme.Card,
+                                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.5f)),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                if (thumb != null) {
+                                    androidx.compose.foundation.Image(
+                                        bitmap = thumb!!,
+                                        contentDescription = "Attached image",
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Image, null, tint = accentColor, modifier = Modifier.size(20.dp)) }
+                                }
+                            }
+                            Box(
+                                modifier = Modifier.align(Alignment.TopEnd).size(18.dp).background(Color(0xCC000000), CircleShape).clickable { stagedImages.remove(uri) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Remove", tint = Color.White, modifier = Modifier.size(12.dp))
+                            }
+                        }
+                    }
+                    Surface(
+                        onClick = { attachPicker.launch(arrayOf("image/*")) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0x20FFFFFF),
+                        border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder),
+                        modifier = Modifier.size(58.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Add, contentDescription = "Add image", tint = accentColor, modifier = Modifier.size(22.dp)) }
+                    }
+                }
+            }
             GlassyComposerBar(
                 text = input, onTextChange = { input = it }, accentColor = accentColor,
-                hint = "Ask ${voiceCfg.agentName} or /command...", isListening = isListening,
+                hint = if (stagedImages.isNotEmpty()) "Command for ${stagedImages.size} image${if (stagedImages.size > 1) "s" else ""}..." else "Ask ${voiceCfg.agentName} or /command...",
+                isListening = isListening,
                 onAttach = { showAttachMenu = true },
                 onMic = { if (isListening) voice.stopListening() else { val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; if (ok) voice.startListening() else micPermLauncher.launch(Manifest.permission.RECORD_AUDIO) } },
-                onSend = { if (!isGenerating && !isNavigating && input.isNotBlank()) { vm.sendMessage(input); input = "" } }
+                onSend = {
+                    if (!isGenerating && !isNavigating && (input.isNotBlank() || stagedImages.isNotEmpty())) {
+                        if (stagedImages.isNotEmpty()) {
+                            val imgs = stagedImages.toList()
+                            stagedImages.clear()
+                            val pTxt = input.trim().ifBlank { "Describe and extract all important text/details from ${if (imgs.size == 1) "this image" else "these images"}." }
+                            vm.analyzeImagesUris(imgs, pTxt)
+                            input = ""
+                        } else {
+                            vm.sendMessage(input)
+                            input = ""
+                        }
+                    }
+                }
             )
         }
     }
