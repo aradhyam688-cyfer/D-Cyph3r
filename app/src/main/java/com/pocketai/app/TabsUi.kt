@@ -294,6 +294,8 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color, onP
             val dTurns by vm.debateTurns.collectAsState()
             val dActive by vm.isDebating.collectAsState()
             var dTopic by remember { mutableStateOf("") }
+            val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+            val fm = androidx.compose.ui.platform.LocalFocusManager.current
             ObsidianCard {
                 Text("Autonomous Model Talk (/debate <topic>)", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.TextPrimary)
                 Text("Model A", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
@@ -331,7 +333,14 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color, onP
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         enabled = dActive || dTopic.isNotBlank(),
-                        onClick = { if (dActive) vm.stopModelTalk() else { vm.startModelTalk(dTopic.trim()); onSwitchToChat() } },
+                        onClick = {
+                            if (dActive) vm.stopModelTalk() else {
+                                kb?.hide(); fm.clearFocus()
+                                val tp = dTopic.trim()
+                                onSwitchToChat()
+                                vm.startModelTalk(tp)
+                            }
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor = if (dActive) Color(0xFFEF4444) else accentColor)
                     ) { Text(if (dActive) "Stop Talk" else "Start Talk", color = Color.White) }
                     if (!dActive && smpSt != null && smpSt!!.lastSeq > 0) {

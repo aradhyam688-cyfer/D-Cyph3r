@@ -299,6 +299,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
     var showModelsDialog by remember { mutableStateOf(false) }
     var showVoiceDialog by remember { mutableStateOf(false) }
     var showParamsDialog by remember { mutableStateOf(false) }
+    var showSmpDialog by remember { mutableStateOf(false) }
     val uiPrefs = remember { context.getSharedPreferences("ui_flags", android.content.Context.MODE_PRIVATE) }
     var showOverlayPrompt by remember { mutableStateOf(!android.provider.Settings.canDrawOverlays(context) && !uiPrefs.getBoolean("seenOverlay", false)) }
     val listState = rememberLazyListState()
@@ -381,6 +382,77 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                         runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))) }
                     }) { Text("App Perms") }
                     TextButton(onClick = { uiPrefs.edit().putBoolean("seenOverlay", true).apply(); showOverlayPrompt = false }) { Text("Later") }
+                }
+            }
+        )
+    }
+    if (showSmpDialog) {
+        val dA by vm.debateModelA.collectAsState()
+        val dB by vm.debateModelB.collectAsState()
+        val dTurns by vm.debateTurns.collectAsState()
+        val dActive by vm.isDebating.collectAsState()
+        val smpSt by vm.smpStatus.collectAsState()
+        var dTopic by remember { mutableStateOf("") }
+        var dTurnsTxt by remember(dTurns) { mutableStateOf(if (dTurns == 0) "" else dTurns.toString()) }
+        var showRawLog by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { showSmpDialog = false },
+            containerColor = ObsidianTheme.Card,
+            title = { Text("Autonomous Model Talk (SMP v1)", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.TextPrimary) },
+            text = {
+                Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (showRawLog) {
+                        val txt = remember(smpSt?.lastSeq) { SmpProtocol.exportTranscript(context) }
+                        Text(txt, style = ObsidianTheme.Mono.copy(fontSize = 11.sp), color = Color(0xFFE5E7EB))
+                    } else {
+                        Text("Model A", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CouncilHelper.allMembers.forEach { (id, lbl) -> FilterChip(selected = dA == id, onClick = { vm.saveDebateConfig(id, dB, dTurns) }, label = { Text(lbl) }) }
+                        }
+                        Text("Model B", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            (rememberScrollState()), horizontalArrangement = Arrangement.spaced = dB == id, onClick = { vm.saveDebateConfig(dA, id, dTurns) }, label = { Text(lbl) }) }
+                        }
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(2, 4, 8, 20, 50, 0).forEach { n -> FilterChip(selected = dTurns == n, onClick = { vm.saveDebateConfig(dA, dB, n) }, label = { Text(if (n == 0) "∞" else "$n") }) }
+                        }
+                        OutlinedTextField(
+                            value = dTurnsTxt,
+                            onValueChange = { raw -> val dg = raw.filter { it.isDigit() }.take(3); dTurnsTxt = dg; vm.saveDebateConfig(dA, dB, dg.toIntOrNull() ?: 0) },
+                            placeholder = { Text("Custom rounds (0/blank = ∞)") },
+                            singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(value = dTopic, onValueChange = { dTopic = it }, placeholder = { Text("Topic...") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        if (smpSt != null && smpSt!!.lastSeq > 0) {
+                            Text("Saved: R${smpSt!!.round} • ${smpSt!!.facts.size} facts • ${smpSt!!.lessons.size} lessons", style = ObsidianTheme.Mono.copy(fontSize = 11.sp), color = ObsidianTheme.Cyan)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (!showRawLog && !dActive && smpSt != null && smpSt!!.lastSeq > 0) {
+                        TextButton(onClick = { showSmpDialog = false; vm.resumeModelTalk(dTurns) }) { Text("Resume", color = ObsidianTheme.Cyan) }
+                    }
+                    Button(
+                        enabled = showRawLog || dActive || dTopic.isNotBlank(),
+                        onClick = {
+                            if (showRawLog) showRawLog = false
+                            else if (dActive) { vm.stopModelTalk(); showSmpDialog = false }
+                            else { vm.startModelTalk(dTopic.trim()); showSmpDialog = false }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = if (dActive && !showRawLog) Color(0xFFEF4444) else accentColor)
+                    ) { Text(if (showRawLog) "Back" else if (dActive) "Stop" else "Start", color = Color.White) }
+                }
+            },
+            dismissButton = {
+                Row {
+                    if (!showRawLog && smpSt != null && smpSt!!.lastSeq > 0) {
+                        TextButton(onClick = { showRawLog = true }) { Text("Log", color = ObsidianTheme.Cyan) }
+                    }
+                    TextButton(onClick = { showSmpDialog = false }) { Text("Close", color = ObsidianTheme.Muted) }
                 }
             }
         )
@@ -534,6 +606,8 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                     GlassyPillButton(voiceCfg.wakeMode, accentColor, { showVoiceDialog = true }) { Icon(Icons.Rounded.RecordVoiceOver, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text("Voice", color = Color.White, style = MaterialTheme.typography.labelMedium) }
                     GlassyPillButton(fastAuto, accentColor, { vm.toggleFastAuto() }) { Icon(Icons.Rounded.Bolt, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text("Fast", color = Color.White, style = MaterialTheme.typography.labelMedium) }
                     GlassyPillButton(liveWeb, accentColor, { vm.toggleLiveWeb() }) { Icon(Icons.Rounded.Public, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text("Web", color = Color.White, style = MaterialTheme.typography.labelMedium) }
+                    val smpActivePill by vm.isDebating.collectAsState()
+                    GlassyPillButton(smpActivePill, accentColor, { showSmpDialog = true }) { Icon(Icons.Rounded.Forum, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text(if (smpActivePill) "Stop Talk" else "Talk", color = Color.White, style = MaterialTheme.typography.labelMedium) }
                     GlassyPillButton(floatMode, accentColor, { vm.toggleFloatingMode() }) { Icon(Icons.Rounded.PictureInPictureAlt, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text("Float", color = Color.White, style = MaterialTheme.typography.labelMedium) }
                     GlassyPillButton(voiceEnabled, accentColor, { voiceEnabled = !voiceEnabled; if (!voiceEnabled) voice.stopSpeaking() }) { Icon(if (voiceEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text(if (voiceEnabled) "TTS" else "Mute", color = Color.White, style = MaterialTheme.typography.labelMedium) }
                     GlassyPillButton(false, accentColor, { showThemeDialog = true }) { Icon(Icons.Rounded.Palette, null, tint = accentColor, modifier = Modifier.size(16.dp)); Text("Theme", color = Color.White, style = MaterialTheme.typography.labelMedium) }
