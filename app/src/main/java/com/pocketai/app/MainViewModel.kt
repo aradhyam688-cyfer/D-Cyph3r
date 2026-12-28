@@ -505,6 +505,80 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             buf.toString().trim()
         }
     }
+    private val _isDebating = MutableStateFlow(false)
+    val isDebating = _isDebating.asStateFlow()
+    private val _debateModelA = MutableStateFlow(prefs.getString("debateA", "local") ?: "local")
+    val debateModelA = _debateModelA.asStateFlow()
+    private val _debateModelB = MutableStateFlow(prefs.getString("debateB", "gemini:gemini-4-hydrogen") ?: "gemini:gemini-4-hydrogen")
+    val debateModelB = _debateModelB.asStateFlow()
+    private val _debateTurns = MutableStateFlow(prefs.getInt("debateTurns", 4).coerceIn(1, 10))
+    val debateTurns = _debateTurns.asStateFlow()
+    private var debateJob: kotlinx.coroutines.Job? = null
+
+    fun saveDebateConfig(modelA: String, modelB: String, turns: Int) {
+        val t = turns.coerceIn(1, 10)
+        _debateModelA.value = modelA; _debateModelB.value = modelB; _debateTurns.value = t
+        prefs.edit().putString("debateA", modelA).putString("debateB", modelB).putInt("debateTurns", t).apply()
+    }
+
+    fun stopModelTalk() {
+        debateJob?.cancel(); debateJob = null
+        _isDebating.value = false; _isGenerating.value = false
+        appendMessage("Tool", "Model-to-model talk stopped.")
+    }
+
+    private suspend fun askModelById(id: String, prompt: String): String {
+        if (id == "local") return if (isLoaded) askLocalSync(prompt) else "[Local GGUF not loaded]"
+        val parts = id.split(":", limit = 2)
+        val prov = CloudProvider.entries.firstOrNull { it.name.equals(parts[0], true) } ?: CloudProvider.GEMINI
+        val model = parts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: getProviderModel(prov)
+        val key = getProviderKey(prov)
+        if (key.isBlank()) return "[No API key set for ${prov.label}]"
+        return runCatching { CloudHelper.ask(prov, key, model, prompt) }.getOrElse { "[Error: ${it.message}]" }
+    }
+
+    fun startModelTalk(topic: String) {
+        if (topic.isBlank()) return
+        if (_isDebating.value) { stopModelTalk(); return }
+        val mA = _debateModelA.value; val mB = _debateModelB.value
+        val lblA = CouncilHelper.allMembers.firstOrNull { it.first == mA }?.second ?: mA
+        val lblB = CouncilHelper.allMembers.firstOrNull { it.first == mB }?.second ?: mB
+        val maxTurns = _debateTurns.value
+        _isDebating.value = true; _isGenerating.value = true
+        appendMessage("Tool", "Starting autonomous talk ($lblA ↔ $lblB, $maxTurns rounds) on: $topic")
+        debateJob = viewModelScope.launch(Dispatchers.IO) {
+            val transcript = mutableListOf<Pair<String, String>>()
+            try {
+                for (round in 1..maxTurns) {
+                    if (!_isDebating.value) break
+                    for (turn in 0..1) {
+                        if (!_isDebating.value) break
+                        val curId = if (turn == 0) mA else mB
+                        val curLbl = if (turn == 0) lblA else lblB
+                        val otherLbl = if (turn == 0) lblB else lblA
+                        val ctx = transcript.takeLast(6).joinToString("\n") { (s, t) -> "$s: ${t.take(320)}" }
+                        val prompt = if (ctx.isBlank()) {
+                            "You are $curLbl starting an autonomous AI-to-AI discussion with $otherLbl on: \"$topic\". Share your opening point in 2-4 concise sentences. No greetings or filler."
+                        } else {
+                            "You are $curLbl in an ongoing AI-to-AI discussion with $otherLbl on: \"$topic\".\n\nRecent exchange:\n$ctx\n\nReply directly to $otherLbl in 2-4 concise sentences (challenge, build on, or ask a sharp question). No meta commentary."
+                        }
+                        val reply = askModelById(curId, prompt).trim()
+                        if (reply.isBlank() || reply.startsWith("[Local GGUF not loaded]") || reply.startsWith("[No API key")) {
+                            appendMessage("Tool", "$curLbl paused: $reply")
+                            return@launch
+                        }
+                        transcript.add(curLbl to reply)
+                        appendMessage("Cloud ($curLbl • R$round)", reply)
+                        delay(450L)
+                    }
+                }
+                appendMessage("Tool", "Autonomous talk finished ($maxTurns rounds).")
+            } finally {
+                _isDebating.value = false; _isGenerating.value = false; debateJob = null
+            }
+        }
+    }
+
     fun runCouncil(topic: String) {
         if (topic.isBlank()) return
         _isGenerating.value = true
@@ -1691,6 +1765,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         loadMacros()[trimmed.lowercase()]?.let { cmd -> appendMessage("You", trimmed); appendMessage("Tool", "Macro: $cmd"); sendMessage(cmd); return }
         if (Regex("""(?i)^/re?a?search\s+""").containsMatchIn(trimmed)) { val rq = trimmed.replaceFirst(Regex("""(?i)^/re?a?search\s+"""), "").trim(); appendMessage("You", trimmed); runResearch(rq); return }
+        if (trimmed.startsWith("/debate ", ignoreCase = true) || trimmed.startsWith("/talk ", ignoreCase = true)) {
+            val dq = trimmed.replaceFirst(Regex("(?i)^/(?:debate|talk)\\s+"), "").trim()
+            appendMessage("You", trimmed); startModelTalk(dq); return
+        }
         if (trimmed.startsWith("/council ", ignoreCase = true)) { val cq = trimmed.removePrefix("/council ").trim(); appendMessage("You", trimmed); runCouncil(cq); return }
         if (trimmed.startsWith("/cloud ", ignoreCase = true) || trimmed.startsWith("ask online ", ignoreCase = true)) {
             val q = trimmed.replaceFirst(Regex("""(?i)^(?:/cloud|ask online)\s+"""), "").trim()

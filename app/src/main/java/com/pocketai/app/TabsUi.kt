@@ -287,6 +287,36 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color, onP
                 NeonToggle(cCfg.peerReview, accentColor) { vm.saveCouncilConfig(cCfg.copy(peerReview = it)) }
             }
         }
+        run {
+            val dA by vm.debateModelA.collectAsState()
+            val dB by vm.debateModelB.collectAsState()
+            val dTurns by vm.debateTurns.collectAsState()
+            val dActive by vm.isDebating.collectAsState()
+            var dTopic by remember { mutableStateOf("") }
+            ObsidianCard {
+                Text("Autonomous Model Talk (/debate <topic>)", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.TextPrimary)
+                Text("Model A", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CouncilHelper.allMembers.forEach { (id, lbl) -> FilterChip(selected = dA == id, onClick = { vm.saveDebateConfig(id, dB, dTurns) }, label = { Text(lbl) }) }
+                }
+                Text("Model B", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CouncilHelper.allMembers.forEach { (id, lbl) -> FilterChip(selected = dB == id, onClick = { vm.saveDebateConfig(dA, id, dTurns) }, label = { Text(lbl) }) }
+                }
+                Text("Rounds (2 msgs each)", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(2, 4, 6, 8, 10).forEach { n -> FilterChip(selected = dTurns == n, onClick = { vm.saveDebateConfig(dA, dB, n) }, label = { Text("$n") }) }
+                }
+                OutlinedTextField(value = dTopic, onValueChange = { dTopic = it }, placeholder = { Text("Topic (e.g. Is AGI possible by 2030?)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = dActive || dTopic.isNotBlank(),
+                        onClick = { if (dActive) vm.stopModelTalk() else { vm.startModelTalk(dTopic.trim()); onSwitchToChat() } },
+                        colors = ButtonDefaults.buttonColors(containerColor = if (dActive) Color(0xFFEF4444) else accentColor)
+                    ) { Text(if (dActive) "Stop Talk" else "Start Talk", color = Color.White) }
+                }
+            }
+        }
         ObsidianCard {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("Knowledge Base (${kbDocs.size})", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.TextPrimary); Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { TextButton(onClick = onPickKbDoc, contentPadding = PaddingValues(0.dp)) { Text("+ Add Doc", color = accentColor) }; TextButton(onClick = onOpenVision, contentPadding = PaddingValues(0.dp)) { Text("Vision", color = ObsidianTheme.Cyan) } } }
             kbDocs.forEach { d -> Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("• $d", modifier = Modifier.weight(1f), color = Color(0xFFD1D5DB), maxLines = 1, overflow = TextOverflow.Ellipsis); TextButton(onClick = { vm.deleteKnowledgeDoc(d) }) { Text("Remove", color = Color(0xFFFF6B6B)) } } }
