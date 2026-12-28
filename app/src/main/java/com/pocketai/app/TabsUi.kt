@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 @Composable
 fun DashboardTab(vm: MainViewModel, accentColor: Color, dynBorder: Color) {
@@ -309,6 +310,8 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color, onP
                 }
                 OutlinedTextField(value = dTopic, onValueChange = { dTopic = it }, placeholder = { Text("Topic (e.g. Is AGI possible by 2030?)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 val smpSt by vm.smpStatus.collectAsState()
+                var showSmpViewer by remember { mutableStateOf(false) }
+                var smpViewRaw by remember { mutableStateOf(false) }
                 if (smpSt != null && smpSt!!.lastSeq > 0) {
                     Text("Saved SMP v1 • R${smpSt!!.round} • ${smpSt!!.facts.size} facts • ${smpSt!!.lessons.size} lessons", style = ObsidianTheme.Mono.copy(fontSize = 11.sp), color = ObsidianTheme.Cyan)
                 }
@@ -321,7 +324,42 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color, onP
                     if (!dActive && smpSt != null && smpSt!!.lastSeq > 0) {
                         OutlinedButton(onClick = { vm.resumeModelTalk(dTurns); onSwitchToChat() }) { Text("Resume", color = accentColor) }
                         OutlinedButton(onClick = { vm.exportModelTalk() }) { Text("Export", color = ObsidianTheme.TextPrimary) }
+                        OutlinedButton(onClick = { showSmpViewer = true }) { Text("View Log", color = ObsidianTheme.Cyan) }
                     }
+                }
+                if (showSmpViewer) {
+                    val viewerTxt = remember(showSmpViewer, smpViewRaw, smpSt?.lastSeq) {
+                        if (smpViewRaw) runCatching { SmpProtocol.stateFile(ctx).readText() }.getOrDefault("{}")
+                        else SmpProtocol.exportTranscript(ctx)
+                    }
+                    AlertDialog(
+                        onDismissRequest = { showSmpViewer = false },
+                        containerColor = ObsidianTheme.Card,
+                        title = {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("SMP Conversation File", style = MaterialTheme.typography.titleSmall, color = ObsidianTheme.TextPrimary)
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    FilterChip(selected = !smpViewRaw, onClick = { smpViewRaw = false }, label = { Text("Log") })
+                                    FilterChip(selected = smpViewRaw, onClick = { smpViewRaw = true }, label = { Text("JSON") })
+                                }
+                            }
+                        },
+                        text = {
+                            Column(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                                Text(viewerTxt, style = ObsidianTheme.Mono.copy(fontSize = 11.sp), color = Color(0xFFE5E7EB))
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { showSmpViewer = false }) { Text("Close", color = accentColor) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = {
+                                (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                                    .setPrimaryClip(android.content.ClipData.newPlainText("SMP Log", viewerTxt))
+                                android.widget.Toast.makeText(ctx, "Copied!", android.widget.Toast.LENGTH_SHORT).show()
+                            }) { Text("Copy", color = ObsidianTheme.Cyan) }
+                        }
+                    )
                 }
             }
         }

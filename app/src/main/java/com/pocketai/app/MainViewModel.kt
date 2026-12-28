@@ -547,9 +547,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun exportModelTalk() {
-        val txt = SmpProtocol.exportTranscript(getApplication())
-        val name = "smp_talk_${System.currentTimeMillis() / 1000}"
-        val res = runCatching { DeviceFileHelper.exportFile(getApplication(), name, "md", txt) }.getOrElse { "Export failed: ${it.message}" }
+        val ctx = getApplication<Application>()
+        val txt = SmpProtocol.exportTranscript(ctx)
+        val fileName = "smp_talk_${System.currentTimeMillis() / 1000}.md"
+        val res = runCatching {
+            val cv = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/markdown")
+                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/D-Cyph3r")
+            }
+            val uri = ctx.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)
+                ?: error("Could not create Downloads file")
+            ctx.contentResolver.openOutputStream(uri)?.use { it.write(txt.toByteArray()) }
+            "Exported to Downloads/D-Cyph3r/$fileName"
+        }.getOrElse { "Export failed: ${it.message}" }
         appendMessage("Tool", res)
     }
 
