@@ -305,9 +305,22 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color, onP
                     CouncilHelper.allMembers.forEach { (id, lbl) -> FilterChip(selected = dB == id, onClick = { vm.saveDebateConfig(dA, id, dTurns) }, label = { Text(lbl) }) }
                 }
                 Text("Rounds (2 msgs each)", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+                var dTurnsTxt by remember(dTurns) { mutableStateOf(if (dTurns == 0) "" else dTurns.toString()) }
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(2, 4, 8, 20, 50, 0).forEach { n -> FilterChip(selected = dTurns == n, onClick = { vm.saveDebateConfig(dA, dB, n) }, label = { Text(if (n == 0) "∞" else "$n") }) }
                 }
+                OutlinedTextField(
+                    value = dTurnsTxt,
+                    onValueChange = { raw ->
+                        val digits = raw.filter { it.isDigit() }.take(3)
+                        dTurnsTxt = digits
+                        vm.saveDebateConfig(dA, dB, digits.toIntOrNull() ?: 0)
+                    },
+                    placeholder = { Text("Custom rounds (0 or blank = ∞)") },
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
                 OutlinedTextField(value = dTopic, onValueChange = { dTopic = it }, placeholder = { Text("Topic (e.g. Is AGI possible by 2030?)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 val smpSt by vm.smpStatus.collectAsState()
                 var showSmpViewer by remember { mutableStateOf(false) }
