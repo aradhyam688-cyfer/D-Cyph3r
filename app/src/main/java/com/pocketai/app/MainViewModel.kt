@@ -547,7 +547,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _isDebating.value = true; _isGenerating.value = true
         appendMessage("Tool", "Starting autonomous talk ($lblA ↔ $lblB, $maxTurns rounds) on: $topic")
         debateJob = viewModelScope.launch(Dispatchers.IO) {
+            val ctxFile = java.io.File(getApplication<Application>().filesDir, "model_talk_log.txt")
+            val sumFile = java.io.File(getApplication<Application>().filesDir, "model_talk_summary.txt")
+            runCatching { ctxFile.writeText("=== Topic: $topic ($lblA vs $lblB) ===\n\n"); sumFile.writeText("") }
             val transcript = mutableListOf<Pair<String, String>>()
+            var runningSummary = ""
+            val sumModelId = when {
+                mA != "local" && getProviderKey(CloudProvider.entries.firstOrNull { mA.startsWith(it.name, true) } ?: CloudProvider.GEMINI).isNotBlank() -> mA
+                mB != "local" && getProviderKey(CloudProvider.entries.firstOrNull { mB.startsWith(it.name, true) } ?: CloudProvider.GEMINI).isNotBlank() -> mB
+                else -> mA
+            }
             try {
                 for (round in 1..maxTurns) {
                     if (!_isDebating.value) break
@@ -556,11 +565,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         val curId = if (turn == 0) mA else mB
                         val curLbl = if (turn == 0) lblA else lblB
                         val otherLbl = if (turn == 0) lblB else lblA
-                        val ctx = transcript.takeLast(6).joinToString("\n") { (s, t) -> "$s: ${t.take(320)}" }
+                        val ctx = transcript.takeLast(6).joinToString("\n") { (sp, tx) -> "$sp: $tx" }
+                        val sumBlock = if (runningSummary.isNotBlank()) "Running memory summary (from earlier rounds):\n$runningSummary\n\n" else ""
                         val prompt = if (ctx.isBlank()) {
-                            "You are $curLbl starting an autonomous AI-to-AI discussion with $otherLbl on: \"$topic\". Share your opening point in 2-4 concise sentences. No greetings or filler."
+                            "You are $curLbl starting an autonomous AI-to-AI discussion with $otherLbl on: \"$topic\". Share your opening point in 2-4 concise sentences. Plain text only (no LaTeX or $). No greetings or filler."
                         } else {
-                            "You are $curLbl in an ongoing AI-to-AI discussion with $otherLbl on: \"$topic\".\n\nRecent exchange:\n$ctx\n\nReply directly to $otherLbl in 2-4 concise sentences (challenge, build on, or ask a sharp question). No meta commentary."
+                            "You are $curLbl in an ongoing AI-to-AI discussion with $otherLbl on: \"$topic\".\n\n${sumBlock}Recent exchange:\n$ctx\n\nStay strictly in your role ($curLbl). Reply directly to $otherLbl in 2-4 concise sentences. Plain text only (no LaTeX or $). No meta commentary."
                         }
                         val reply = askModelById(curId, prompt).trim()
                         if (!_isDebating.value) return@launch
@@ -569,9 +579,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             return@launch
                         }
                         transcript.add(curLbl to reply)
+                        runCatching { ctxFile.appendText("[R$round] $curLbl: $reply\n\n") }
                         val roleLbl = if (curId == "local") "$curLbl • R$round" else "Cloud ($curLbl • R$round)"
                         appendMessage(roleLbl, reply)
                         delay(450L)
+                    }
+                    if (_isDebating.value && round < maxTurns) {
+                        val latestPair = transcript.takeLast(2).joinToString("\n") { (sp, tx) -> "$sp: $tx" }
+                        val sPrompt = "Update this compact running state summary (under 110 words) so both models keep exact context, roles/sides, and full progression (e.g. exact moves/facts/claims). Plain text only.\nPrevious summary: ${runningSummary.ifBlank { "(none)" }}\nNew round $round:\n$latestPair"
+                        val nextSum = askModelById(sumModelId, sPrompt).trim()
+                        if (nextSum.isNotBlank() && !nextSum.startsWith("Cloud error") && !nextSum.startsWith("[")) {
+                            runningSummary = nextSum.take(700)
+                            runCatching { sumFile.writeText(runningSummary) }
+                        }
                     }
                 }
                 appendMessage("Tool", "Autonomous talk finished ($maxTurns rounds).")
