@@ -563,12 +563,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             "You are $curLbl in an ongoing AI-to-AI discussion with $otherLbl on: \"$topic\".\n\nRecent exchange:\n$ctx\n\nReply directly to $otherLbl in 2-4 concise sentences (challenge, build on, or ask a sharp question). No meta commentary."
                         }
                         val reply = askModelById(curId, prompt).trim()
-                        if (reply.isBlank() || reply.startsWith("[Local GGUF not loaded]") || reply.startsWith("[No API key")) {
+                        if (!_isDebating.value) return@launch
+                        if (reply.isBlank() || reply.startsWith("[Local GGUF not loaded]") || reply.startsWith("[No API key") || reply.startsWith("Cloud error")) {
                             appendMessage("Tool", "$curLbl paused: $reply")
                             return@launch
                         }
                         transcript.add(curLbl to reply)
-                        appendMessage("Cloud ($curLbl • R$round)", reply)
+                        val roleLbl = if (curId == "local") "$curLbl • R$round" else "Cloud ($curLbl • R$round)"
+                        appendMessage(roleLbl, reply)
                         delay(450L)
                     }
                 }

@@ -279,7 +279,7 @@ object CloudHelper {
 
     private fun postJson(url: URL, jsonBody: String, headers: Map<String, String>): String {
         val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"; connectTimeout = 15000; readTimeout = 30000; doOutput = true
+            requestMethod = "POST"; connectTimeout = 15000; readTimeout = 45000; doOutput = true
             setRequestProperty("Content-Type", "application/json")
             headers.forEach { (k, v) -> setRequestProperty(k, v) }
         }
