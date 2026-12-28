@@ -1993,21 +1993,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val ocrParts = uris.mapIndexedNotNull { idx, u ->
                     val t = OcrHelper.extractTextFromUri(getApplication(), u).trim()
-                    if (t.isNotBlank()) "[Image ${idx + 1}]
-${t.take(900)}" else null
+                    if (t.isNotBlank()) "[Image ${idx + 1}]\n${t.take(900)}" else null
                 }
                 if (ocrParts.isEmpty()) {
                     appendMessage("Assistant", "No readable text found in the attached images (enable Gemini Cloud for visual understanding).")
                     return@launch
                 }
-                val combined = ocrParts.joinToString("
-
-")
+                val combined = ocrParts.joinToString("\n\n")
                 appendMessage("Tool", "OCR extracted ${combined.length} chars across ${ocrParts.size} images")
-                val prompt = "$userPrompt
-
-Extracted text from attached images (answer in plain sentences, no Python/OCR code):
-$combined"
+                val prompt = "$userPrompt\n\nExtracted text from attached images (answer in plain sentences, no Python/OCR code):\n$combined"
                 if (isLoaded) { _isNavigating.value = true; activeGoal = userPrompt; runNextStep(extraNote = prompt) }
                 else if (cfgI.apiKey.isNotBlank() && !_offlineOnly.value) askCloudForHelp(prompt)
                 else appendMessage("Assistant", combined)

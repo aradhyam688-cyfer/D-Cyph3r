@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -542,9 +543,17 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                     if (isGenerating || isNavigating) GlassyPillButton(true, Color(0xFFEF4444), { voice.stopSpeaking(); vm.stopNavigation() }) { Icon(Icons.Rounded.Stop, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text("Stop", color = Color.White, style = MaterialTheme.typography.labelMedium) }
                 }
             }
-            activeTask?.let { task ->
-                Spacer(Modifier.height(6.dp))
-                ModelGoalCard(task = task, accentColor = accentColor)
+            AnimatedVisibility(
+                visible = activeTask != null,
+                enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(260, easing = FastOutSlowInEasing)),
+                exit = shrinkVertically(spring(dampingRatio = 0.9f, stiffness = 400f)) + fadeOut(tween(180, easing = LinearOutSlowInEasing))
+            ) {
+                activeTask?.let { task ->
+                    Column {
+                        Spacer(Modifier.height(6.dp))
+                        ModelGoalCard(task = task, accentColor = accentColor)
+                    }
+                }
             }
             Spacer(Modifier.height(6.dp))
             LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -569,7 +578,19 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                         }
                         else -> Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
                             val isLoadCard = msg.text == "[QUIZ_LOADING]" || msg.text == "[CARDS_LOADING]" || (msg.text.isBlank() && isGenerating)
-                            if (isLoadCard) {
+                            AnimatedContent(
+                                targetState = isLoadCard,
+                                modifier = Modifier.fillMaxWidth().animateContentSize(spring(dampingRatio = 0.86f, stiffness = 340f)),
+                                transitionSpec = {
+                                    (fadeIn(tween(280, easing = FastOutSlowInEasing)) +
+                                        slideInVertically(tween(300, easing = FastOutSlowInEasing)) { if (!targetState) 14 else -10 } +
+                                        androidx.compose.animation.scaleIn(initialScale = 0.975f, animationSpec = tween(280, easing = FastOutSlowInEasing))) togetherWith
+                                        (fadeOut(tween(180, easing = LinearOutSlowInEasing)) +
+                                        androidx.compose.animation.scaleOut(targetScale = 0.985f, animationSpec = tween(180, easing = LinearOutSlowInEasing))) using SizeTransform(clip = false)
+                                },
+                                label = "card_to_response"
+                            ) { loading ->
+                            if (loading) {
                                 val loadTxt = when (msg.text) {
                                     "[QUIZ_LOADING]" -> "Building AI Quiz..."
                                     "[CARDS_LOADING]" -> "Building Flashcards..."
@@ -615,6 +636,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                                         if (isGenerating && msg === messages.lastOrNull() && msg.text != "[QUIZ_LOADING]") Text(msg.text, color = Color(0xFFF0F0F5), fontSize = androidx.compose.ui.unit.TextUnit(themeCfg.fontSizeSp.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp)) else FormattedMessageView(msg.text, accentColor, themeCfg.fontSizeSp)
                                     }
                                 }
+                            }
                             }
                         }
                     }
