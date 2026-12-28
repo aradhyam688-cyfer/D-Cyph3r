@@ -157,6 +157,7 @@ object SmpProtocol {
     private fun cleanField(v: String): String {
         val c = cleanPlain(v).trim().trim('"', '\'')
         if (c.equals("none", true) || c.equals("n/a", true) || c == "-" || c == "—") return ""
+        if (c.length < 18 || c.split(Regex("\\s+")).size < 4) return ""
         return c.take(260)
     }
 
@@ -226,8 +227,9 @@ object SmpProtocol {
     }
 
     fun mergeTurnIntoState(state: SmpState, turn: SmpTurn): SmpState {
-        val nextFacts = if (turn.fact.isNotBlank() && state.facts.none { it.equals(turn.fact, true) }) {
-            (state.facts + turn.fact).takeLast(12)
+        val factEntry = if (turn.fact.isNotBlank()) "[${turn.speaker}] ${turn.fact}" else ""
+        val nextFacts = if (factEntry.isNotBlank() && state.facts.none { it.equals(factEntry, true) }) {
+            (state.facts + factEntry).takeLast(12)
         } else state.facts
 
         val lessonEntry = if (turn.learned.isNotBlank()) "[${turn.speaker}] ${turn.learned}" else ""
@@ -257,6 +259,7 @@ object SmpProtocol {
         sb.append("SMP v1 Protocol — You are $curLbl talking autonomously with $otherLbl.\n")
         sb.append("Topic: ${state.topic}\n")
         sb.append("STRICT ROLE LOCK: You are ONLY $curLbl. Never speak or act as $otherLbl.\n")
+        if (isOpening) sb.append("Jump straight in with a concrete opening move or point—do NOT say 'Ready when you are' or 'Your move'.\n")
         if (state.summary.isNotBlank()) sb.append("\n[MEMORY SUMMARY]\n${state.summary}\n")
         if (state.facts.isNotEmpty()) sb.append("\n[VERIFIED FACTS]\n").append(state.facts.joinToString("\n") { "- $it" }).append("\n")
         if (state.lessons.isNotEmpty()) sb.append("\n[SHARED LESSONS LEARNED]\n").append(state.lessons.takeLast(6).joinToString("\n") { "- $it" }).append("\n")
