@@ -52,6 +52,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 
@@ -292,7 +293,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
     LaunchedEffect(Unit) { vm.refreshRamTemp() }
 
     var input by remember { mutableStateOf("") }
-    var voiceEnabled by remember { mutableStateOf(true) }
+    var voiceEnabled by remember { mutableStateOf(context.getSharedPreferences("ui_flags", android.content.Context.MODE_PRIVATE).getBoolean("voiceEnabled", true)) }
     var isListening by remember { mutableStateOf(false) }
     var voiceStatus by remember { mutableStateOf<String?>(null) }
     var showCloudDialog by remember { mutableStateOf(false) }
@@ -354,7 +355,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
 
     if (showModelsDialog) ModelsSheet(vm, Color(themeCfg.accentHex), { picker.launch(arrayOf("*/*")) }, { showParamsDialog = true }, { showCloudDialog = true }, { showVisionDialog = true }, { showVoiceDialog = true }) { showModelsDialog = false }
 
-    if (showVoiceDialog) VoiceWakeSheet(vm, voice, voiceCfg, Color(themeCfg.accentHex), { val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; if (!ok) micPermLauncher.launch(Manifest.permission.RECORD_AUDIO); ok }) { showVoiceDialog = false }
+    if (showVoiceDialog) VoiceWakeSheet(vm, voice, voiceCfg, Color(themeCfg.accentHex), voiceEnabled, { en -> voiceEnabled = en; uiPrefs.edit().putBoolean("voiceEnabled", en).apply(); if (!en) voice.stopSpeaking() }, { val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; if (!ok) micPermLauncher.launch(Manifest.permission.RECORD_AUDIO); ok }) { showVoiceDialog = false }
 
     LaunchedEffect(choices) {
         if (choices.isNotEmpty() && voiceEnabled) {
@@ -411,7 +412,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                         }
                         Text("Model B", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
                         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            (rememberScrollState()), horizontalArrangement = Arrangement.spaced = dB == id, onClick = { vm.saveDebateConfig(dA, id, dTurns) }, label = { Text(lbl) }) }
+                            CouncilHelper.allMembers.forEach { (id, lbl) -> FilterChip(selected = dB == id, onClick = { vm.saveDebateConfig(dA, id, dTurns) }, label = { Text(lbl) }) }
                         }
                         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(2, 4, 8, 20, 50, 0).forEach { n -> FilterChip(selected = dTurns == n, onClick = { vm.saveDebateConfig(dA, dB, n) }, label = { Text(if (n == 0) "∞" else "$n") }) }
@@ -443,7 +444,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                             else if (dActive) { vm.stopModelTalk(); showSmpDialog = false }
                             else { vm.startModelTalk(dTopic.trim()); showSmpDialog = false }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = if (dActive && !showRawLog) Color(0xFFEF4444) else accentColor)
+                        colors = ButtonDefaults.buttonColors(containerColor = if (dActive && !showRawLog) Color(0xFFEF4444) else Color(themeCfg.accentHex))
                     ) { Text(if (showRawLog) "Back" else if (dActive) "Stop" else "Start", color = Color.White) }
                 }
             },
@@ -609,7 +610,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                     val smpActivePill by vm.isDebating.collectAsState()
                     GlassyPillButton(smpActivePill, accentColor, { showSmpDialog = true }) { Icon(Icons.Rounded.Forum, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text(if (smpActivePill) "Stop Talk" else "Talk", color = Color.White, style = MaterialTheme.typography.labelMedium) }
                     GlassyPillButton(floatMode, accentColor, { vm.toggleFloatingMode() }) { Icon(Icons.Rounded.PictureInPictureAlt, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text("Float", color = Color.White, style = MaterialTheme.typography.labelMedium) }
-                    GlassyPillButton(voiceEnabled, accentColor, { voiceEnabled = !voiceEnabled; if (!voiceEnabled) voice.stopSpeaking() }) { Icon(if (voiceEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text(if (voiceEnabled) "TTS" else "Mute", color = Color.White, style = MaterialTheme.typography.labelMedium) }
+                    GlassyPillButton(voiceEnabled, accentColor, { voiceEnabled = !voiceEnabled; uiPrefs.edit().putBoolean("voiceEnabled", voiceEnabled).apply(); if (!voiceEnabled) voice.stopSpeaking() }) { Icon(if (voiceEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text(if (voiceEnabled) "TTS" else "Mute", color = Color.White, style = MaterialTheme.typography.labelMedium) }
                     GlassyPillButton(false, accentColor, { showThemeDialog = true }) { Icon(Icons.Rounded.Palette, null, tint = accentColor, modifier = Modifier.size(16.dp)); Text("Theme", color = Color.White, style = MaterialTheme.typography.labelMedium) }
                     GlassyPillButton(false, accentColor, { showPalette = true }) { Icon(Icons.Rounded.Search, null, tint = accentColor, modifier = Modifier.size(16.dp)) }
                     GlassyPillButton(false, accentColor, { attachPicker.launch(arrayOf("image/*")) }) { Icon(Icons.Rounded.Image, null, tint = Color.White, modifier = Modifier.size(16.dp)) }

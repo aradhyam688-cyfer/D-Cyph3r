@@ -127,7 +127,7 @@ fun CommandPaletteSheet(vm: MainViewModel, accentColor: Color, onDismiss: () -> 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VoiceWakeSheet(vm: MainViewModel, voice: VoiceController, voiceCfg: VoiceConfig, accentColor: Color, checkOrAskMic: () -> Boolean, onDismiss: () -> Unit) {
+fun VoiceWakeSheet(vm: MainViewModel, voice: VoiceController, voiceCfg: VoiceConfig, accentColor: Color, voiceEnabled: Boolean, onToggleVoice: (Boolean) -> Unit, checkOrAskMic: () -> Boolean, onDismiss: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var agentName by remember { mutableStateOf(voiceCfg.agentName) }
     var wakeWord by remember { mutableStateOf(voiceCfg.wakeWord) }
@@ -160,6 +160,10 @@ fun VoiceWakeSheet(vm: MainViewModel, voice: VoiceController, voiceCfg: VoiceCon
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text("Speed", color = Color.White); Text("${"%.2f".format(rate)}x", style = ObsidianTheme.Mono, color = accentColor) }
             Slider(value = rate, onValueChange = { rate = it }, valueRange = 0.7f..1.4f, colors = SliderDefaults.colors(thumbColor = accentColor, activeTrackColor = accentColor))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("mix" to "Mix", "en-IN" to "EN", "hi-IN" to "HI", "pa-IN" to "PA").forEach { (tag, lbl) -> FilterChip(selected = langTag == tag, onClick = { langTag = tag }, label = { Text(lbl) }) } }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(if (voiceEnabled) "Speak Replies (TTS On)" else "Speak Replies (Muted)", color = if (voiceEnabled) ObsidianTheme.TextPrimary else Color(0xFFFF6B6B), style = MaterialTheme.typography.bodyMedium)
+                Switch(checked = voiceEnabled, onCheckedChange = onToggleVoice, colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = accentColor))
+            }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("Metallic Ultron Voice", color = Color(0xFFD1D5DB)); Switch(checked = metallic, onCheckedChange = { metallic = it }) }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("Hands-Free Live Voice Loop", color = Color(0xFFD1D5DB)); NeonToggle(liveLoop, accentColor) { liveLoop = it; voice.liveLoop = it } }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("Offline Neural Voice (Sherpa-ONNX)", color = Color(0xFFD1D5DB)); Switch(checked = useNeural, onCheckedChange = { useNeural = it }) }
