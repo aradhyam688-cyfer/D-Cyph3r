@@ -644,3 +644,158 @@ private fun RichProseBlock(text: String, accentColor: Color, fontSizeSp: Int) {
         Text(styled, color = ObsidianTheme.TextPrimary, fontSize = fontSizeSp.sp)
     }
 }
+
+@Composable
+fun ClaudeSparkSymbol(
+    accentColor: Color,
+    active: Boolean = true,
+    size: Dp = 20.dp
+) {
+    val inf = rememberInfiniteTransition(label = "claude_spark")
+    val rot by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing)),
+        label = "spark_rot"
+    )
+    val pulse by inf.animateFloat(
+        initialValue = 0.86f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "spark_pulse"
+    )
+    val sec = Color(ObsidianTheme.secondaryHex)
+    val warm = Color(0xFFFF8F6B)
+    Canvas(modifier = Modifier.size(size)) {
+        val cx = this.size.width / 2f
+        val cy = this.size.height / 2f
+        val maxR = this.size.minDimension * 0.46f * (if (active) pulse else 0.92f)
+        val angleOff = if (active) rot else 0f
+        val brush = Brush.sweepGradient(
+            colors = listOf(accentColor, warm, sec, Color.White.copy(alpha = 0.92f), accentColor),
+            center = Offset(cx, cy)
+        )
+        val rays = 8
+        for (i in 0 until rays) {
+            val rad = Math.toRadians((angleOff + i * (360f / rays)).toDouble())
+            val r = if (i % 2 == 0) maxR else maxR * 0.66f
+            val ex = cx + (kotlin.math.cos(rad) * r).toFloat()
+            val ey = cy + (kotlin.math.sin(rad) * r).toFloat()
+            drawLine(
+                brush = brush,
+                start = Offset(cx, cy),
+                end = Offset(ex, ey),
+                strokeWidth = (this.size.minDimension * (if (i % 2 == 0) 0.14f else 0.10f)).coerceAtLeast(1.8f),
+                cap = androidx.compose.ui.graphics.StrokeCap.Round
+            )
+        }
+        drawCircle(color = Color.White.copy(alpha = if (active) 0.95f else 0.6f), radius = this.size.minDimension * 0.11f, center = Offset(cx, cy))
+    }
+}
+
+@Composable
+fun ModelGoalCard(
+    task: AgentTask,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember(task.id) { mutableStateOf(true) }
+    val isRunning = task.status == TaskStatus.RUNNING
+    val isDone = task.status == TaskStatus.COMPLETED
+    val isPaused = task.status == TaskStatus.PAUSED
+    val isFail = task.status == TaskStatus.FAILED || task.status == TaskStatus.CANCELLED
+    val total = task.plan.size.coerceAtLeast(1)
+    val doneCount = if (isDone) total else task.currentStepIndex.coerceIn(0, total)
+    val progress = (doneCount.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    val animProg by animateFloatAsState(progress, tween(380, easing = FastOutSlowInEasing), label = "goal_prog")
+    val borderBrush = if (isRunning) {
+        Brush.linearGradient(listOf(accentColor.copy(alpha = 0.7f), Color.White.copy(alpha = 0.25f), Color(ObsidianTheme.secondaryHex).copy(alpha = 0.55f)))
+    } else {
+        ObsidianTheme.TopLitBorder
+    }
+
+    Surface(
+        color = Color(0xD80D0B14),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, borderBrush),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                when {
+                    isRunning -> ClaudeSparkSymbol(accentColor = accentColor, active = true, size = 22.dp)
+                    isDone -> Icon(Icons.Rounded.CheckCircle, contentDescription = "Done", tint = Color(0xFF4ADE80), modifier = Modifier.size(20.dp))
+                    isPaused -> Icon(Icons.Rounded.PauseCircle, contentDescription = "Paused", tint = Color(0xFFFBBF24), modifier = Modifier.size(20.dp))
+                    isFail -> Icon(Icons.Rounded.Cancel, contentDescription = "Stopped", tint = Color(0xFFEF4444), modifier = Modifier.size(20.dp))
+                    else -> ClaudeSparkSymbol(accentColor = accentColor, active = false, size = 20.dp)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = task.objective.ifBlank { task.originalInstruction },
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = ObsidianTheme.TextPrimary,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = when {
+                            isDone -> "Completed all $total steps"
+                            isPaused -> "Paused at step ${(task.currentStepIndex + 1).coerceAtMost(total)}"
+                            isFail -> "Stopped • $doneCount/$total done"
+                            else -> "Working • Step ${(task.currentStepIndex + 1).coerceAtMost(total)} of $total"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ObsidianTheme.Muted
+                    )
+                }
+                Surface(color = Color(0x1FFFFFFF), shape = RoundedCornerShape(50)) {
+                    Text("$doneCount/$total", modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = ObsidianTheme.Mono.copy(fontSize = 11.sp), color = if (isDone) Color(0xFF4ADE80) else ObsidianTheme.TextPrimary)
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = "Toggle steps",
+                    tint = ObsidianTheme.Muted,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Box(modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x22FFFFFF))) {
+                Box(modifier = Modifier.fillMaxWidth(animProg).fillMaxHeight().background(Brush.horizontalGradient(listOf(accentColor, Color(ObsidianTheme.secondaryHex))), RoundedCornerShape(2.dp)))
+            }
+            AnimatedVisibility(visible = expanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 2.dp)) {
+                    task.plan.forEachIndexed { idx, step ->
+                        val stepDone = isDone || idx < task.currentStepIndex
+                        val stepActive = isRunning && idx == task.currentStepIndex
+                        val actionName = step.action.name.lowercase().replace("_", " ").replaceFirstChar { it.uppercase() }
+                        val stepLabel = if (step.target.isNotBlank()) "$actionName · ${step.target}" else actionName
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Box(modifier = Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+                                when {
+                                    stepDone -> Icon(Icons.Rounded.Check, contentDescription = null, tint = Color(0xFF4ADE80), modifier = Modifier.size(14.dp))
+                                    stepActive -> ClaudeSparkSymbol(accentColor = accentColor, active = true, size = 14.dp)
+                                    else -> Box(modifier = Modifier.size(6.dp).background(Color(0x45FFFFFF), CircleShape))
+                                }
+                            }
+                            Text(
+                                text = stepLabel,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = if (stepActive) FontWeight.SemiBold else FontWeight.Normal),
+                                color = when {
+                                    stepActive -> ObsidianTheme.TextPrimary
+                                    stepDone -> Color(0xFFB5B5C2)
+                                    else -> ObsidianTheme.Muted
+                                },
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

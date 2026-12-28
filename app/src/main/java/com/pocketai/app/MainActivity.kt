@@ -542,6 +542,10 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                     if (isGenerating || isNavigating) GlassyPillButton(true, Color(0xFFEF4444), { voice.stopSpeaking(); vm.stopNavigation() }) { Icon(Icons.Rounded.Stop, null, tint = Color.White, modifier = Modifier.size(16.dp)); Text("Stop", color = Color.White, style = MaterialTheme.typography.labelMedium) }
                 }
             }
+            activeTask?.let { task ->
+                Spacer(Modifier.height(6.dp))
+                ModelGoalCard(task = task, accentColor = accentColor)
+            }
             Spacer(Modifier.height(6.dp))
             LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(messages) { msg ->
