@@ -308,12 +308,20 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color, onP
                     listOf(2, 4, 6, 8, 10).forEach { n -> FilterChip(selected = dTurns == n, onClick = { vm.saveDebateConfig(dA, dB, n) }, label = { Text("$n") }) }
                 }
                 OutlinedTextField(value = dTopic, onValueChange = { dTopic = it }, placeholder = { Text("Topic (e.g. Is AGI possible by 2030?)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                val smpSt by vm.smpStatus.collectAsState()
+                if (smpSt != null && smpSt!!.lastSeq > 0) {
+                    Text("Saved SMP v1 • R${smpSt!!.round} • ${smpSt!!.facts.size} facts • ${smpSt!!.lessons.size} lessons", style = ObsidianTheme.Mono.copy(fontSize = 11.sp), color = ObsidianTheme.Cyan)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         enabled = dActive || dTopic.isNotBlank(),
                         onClick = { if (dActive) vm.stopModelTalk() else { vm.startModelTalk(dTopic.trim()); onSwitchToChat() } },
                         colors = ButtonDefaults.buttonColors(containerColor = if (dActive) Color(0xFFEF4444) else accentColor)
                     ) { Text(if (dActive) "Stop Talk" else "Start Talk", color = Color.White) }
+                    if (!dActive && smpSt != null && smpSt!!.lastSeq > 0) {
+                        OutlinedButton(onClick = { vm.resumeModelTalk(dTurns); onSwitchToChat() }) { Text("Resume", color = accentColor) }
+                        OutlinedButton(onClick = { vm.exportModelTalk() }) { Text("Export", color = ObsidianTheme.TextPrimary) }
+                    }
                 }
             }
         }

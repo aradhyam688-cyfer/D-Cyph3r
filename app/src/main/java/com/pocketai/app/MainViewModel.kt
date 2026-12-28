@@ -537,64 +537,119 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return runCatching { CloudHelper.ask(prov, key, model, prompt) }.getOrElse { "[Error: ${it.message}]" }
     }
 
-    fun startModelTalk(topic: String) {
-        if (topic.isBlank()) return
+    private val _smpStatus = MutableStateFlow(SmpProtocol.loadState(getApplication()))
+    val smpStatus = _smpStatus.asStateFlow()
+
+    fun resumeModelTalk(extraRounds: Int = _debateTurns.value) {
+        val st = SmpProtocol.loadState(getApplication())
+        if (st == null || st.topic.isBlank()) { appendMessage("Tool", "No saved SMP session to resume."); return }
+        startModelTalk(st.topic, resume = true, extraRounds = extraRounds)
+    }
+
+    fun exportModelTalk() {
+        val txt = SmpProtocol.exportTranscript(getApplication())
+        val name = "smp_talk_${System.currentTimeMillis() / 1000}"
+        val res = runCatching { DeviceFileHelper.exportFile(getApplication(), name, "md", txt) }.getOrElse { "Export failed: ${it.message}" }
+        appendMessage("Tool", res)
+    }
+
+    private suspend fun askModelWithRetry(id: String, prompt: String, maxRetries: Int = 2): String {
+        var last = ""
+        for (attempt in 0..maxRetries) {
+            if (!_isDebating.value) return ""
+            last = askModelById(id, prompt).trim()
+            if (last.isNotBlank() && !last.startsWith("Cloud error") && !last.startsWith("[Error")) return last
+            if (last.startsWith("[Local GGUF not loaded]") || last.startsWith("[No API key")) return last
+            if (attempt < maxRetries) delay(1200L * (attempt + 1))
+        }
+        return last
+    }
+
+    fun startModelTalk(topic: String, resume: Boolean = false, extraRounds: Int = _debateTurns.value) {
+        if (topic.isBlank() && !resume) return
         if (_isDebating.value) { stopModelTalk(); return }
-        val mA = _debateModelA.value; val mB = _debateModelB.value
-        val lblA = CouncilHelper.allMembers.firstOrNull { it.first == mA }?.second ?: mA
-        val lblB = CouncilHelper.allMembers.firstOrNull { it.first == mB }?.second ?: mB
-        val maxTurns = _debateTurns.value
+        val app = getApplication<Application>()
+        var state = if (resume) {
+            SmpProtocol.loadState(app) ?: return
+        } else {
+            val mA = _debateModelA.value; val mB = _debateModelB.value
+            val lblA = CouncilHelper.allMembers.firstOrNull { it.first == mA }?.second ?: mA
+            val lblB = CouncilHelper.allMembers.firstOrNull { it.first == mB }?.second ?: mB
+            SmpProtocol.resetSession(app, topic.trim(), mA, mB, lblA, lblB)
+        }
+        val startRound = state.round + 1
+        val endRound = state.round + extraRounds.coerceIn(1, 20)
+        _smpStatus.value = state
         _isDebating.value = true; _isGenerating.value = true
-        appendMessage("Tool", "Starting autonomous talk ($lblA ↔ $lblB, $maxTurns rounds) on: $topic")
+        appendMessage("Tool", "${if (resume) "Resuming" else "Starting"} SMP v1 (${state.labelA} ↔ ${state.labelB}, R$startRound–R$endRound): ${state.topic}")
+
         debateJob = viewModelScope.launch(Dispatchers.IO) {
-            val ctxFile = java.io.File(getApplication<Application>().filesDir, "model_talk_log.txt")
-            val sumFile = java.io.File(getApplication<Application>().filesDir, "model_talk_summary.txt")
-            runCatching { ctxFile.writeText("=== Topic: $topic ($lblA vs $lblB) ===\n\n"); sumFile.writeText("") }
-            val transcript = mutableListOf<Pair<String, String>>()
-            var runningSummary = ""
             val sumModelId = when {
-                mA != "local" && getProviderKey(CloudProvider.entries.firstOrNull { mA.startsWith(it.name, true) } ?: CloudProvider.GEMINI).isNotBlank() -> mA
-                mB != "local" && getProviderKey(CloudProvider.entries.firstOrNull { mB.startsWith(it.name, true) } ?: CloudProvider.GEMINI).isNotBlank() -> mB
-                else -> mA
+                state.modelA != "local" && getProviderKey(CloudProvider.entries.firstOrNull { state.modelA.startsWith(it.name, true) } ?: CloudProvider.GEMINI).isNotBlank() -> state.modelA
+                state.modelB != "local" && getProviderKey(CloudProvider.entries.firstOrNull { state.modelB.startsWith(it.name, true) } ?: CloudProvider.GEMINI).isNotBlank() -> state.modelB
+                else -> state.modelA
             }
             try {
-                for (round in 1..maxTurns) {
+                for (round in startRound..endRound) {
                     if (!_isDebating.value) break
-                    for (turn in 0..1) {
+                    val roundTurns = mutableListOf<SmpTurn>()
+                    for (turnIdx in 0..1) {
                         if (!_isDebating.value) break
-                        val curId = if (turn == 0) mA else mB
-                        val curLbl = if (turn == 0) lblA else lblB
-                        val otherLbl = if (turn == 0) lblB else lblA
-                        val ctx = transcript.takeLast(6).joinToString("\n") { (sp, tx) -> "$sp: $tx" }
-                        val sumBlock = if (runningSummary.isNotBlank()) "Running memory summary (from earlier rounds):\n$runningSummary\n\n" else ""
-                        val prompt = if (ctx.isBlank()) {
-                            "You are $curLbl starting an autonomous AI-to-AI discussion with $otherLbl on: \"$topic\". Share your opening point in 2-4 concise sentences. Plain text only (no LaTeX or $). No greetings or filler."
-                        } else {
-                            "You are $curLbl in an ongoing AI-to-AI discussion with $otherLbl on: \"$topic\".\n\n${sumBlock}Recent exchange:\n$ctx\n\nStay strictly in your role ($curLbl). Reply directly to $otherLbl in 2-4 concise sentences. Plain text only (no LaTeX or $). No meta commentary."
-                        }
-                        val reply = askModelById(curId, prompt).trim()
+                        val curId = if (turnIdx == 0) state.modelA else state.modelB
+                        val curLbl = if (turnIdx == 0) state.labelA else state.labelB
+                        val otherLbl = if (turnIdx == 0) state.labelB else state.labelA
+                        val recent = SmpProtocol.loadRecentTurns(app, 6)
+                        val minExclude = recent.firstOrNull()?.seq ?: Int.MAX_VALUE
+                        val querySeed = (recent.lastOrNull()?.msg.orEmpty() + " " + state.openConsult)
+                        val recalled = SmpProtocol.recallRelevant(app, querySeed, minExclude, maxHits = 2)
+                        val prevMine = recent.lastOrNull { it.speaker == curLbl }?.msg.orEmpty()
+
+                        val prompt = SmpProtocol.buildTurnPrompt(
+                            state = state,
+                            recent = recent,
+                            recalled = recalled,
+                            curLbl = curLbl,
+                            otherLbl = otherLbl,
+                            isOpening = (state.lastSeq == 0),
+                            antiLoop = false
+                        )
+                        var raw = askModelWithRetry(curId, prompt)
                         if (!_isDebating.value) return@launch
-                        if (reply.isBlank() || reply.startsWith("[Local GGUF not loaded]") || reply.startsWith("[No API key") || reply.startsWith("Cloud error")) {
-                            appendMessage("Tool", "$curLbl paused: $reply")
+                        if (raw.isBlank() || raw.startsWith("[Local GGUF not loaded]") || raw.startsWith("[No API key") || raw.startsWith("Cloud error")) {
+                            appendMessage("Tool", "$curLbl paused (state saved on disk — tap Resume): $raw")
                             return@launch
                         }
-                        transcript.add(curLbl to reply)
-                        runCatching { ctxFile.appendText("[R$round] $curLbl: $reply\n\n") }
+                        var parsed = SmpProtocol.parseTurn(raw, curLbl, round, state.lastSeq + 1)
+                        if (prevMine.isNotBlank() && SmpProtocol.isEcho(prevMine, parsed.msg)) {
+                            val nudge = SmpProtocol.buildTurnPrompt(state, recent, recalled, curLbl, otherLbl, isOpening = false, antiLoop = true)
+                            val retryRaw = askModelWithRetry(curId, nudge, maxRetries = 1)
+                            if (!_isDebating.value) return@launch
+                            if (retryRaw.isNotBlank() && !retryRaw.startsWith("Cloud error") && !retryRaw.startsWith("[")) {
+                                parsed = SmpProtocol.parseTurn(retryRaw, curLbl, round, state.lastSeq + 1)
+                            }
+                        }
+                        SmpProtocol.appendLog(app, parsed)
+                        state = SmpProtocol.mergeTurnIntoState(state, parsed)
+                        SmpProtocol.saveStateAtomic(app, state)
+                        _smpStatus.value = state
+                        roundTurns.add(parsed)
+
                         val roleLbl = if (curId == "local") "$curLbl • R$round" else "Cloud ($curLbl • R$round)"
-                        appendMessage(roleLbl, reply)
+                        appendMessage(roleLbl, SmpProtocol.formatChatBubble(parsed))
                         delay(450L)
                     }
-                    if (_isDebating.value && round < maxTurns) {
-                        val latestPair = transcript.takeLast(2).joinToString("\n") { (sp, tx) -> "$sp: $tx" }
-                        val sPrompt = "Update this compact running state summary (under 110 words) so both models keep exact context, roles/sides, and full progression (e.g. exact moves/facts/claims). Plain text only.\nPrevious summary: ${runningSummary.ifBlank { "(none)" }}\nNew round $round:\n$latestPair"
-                        val nextSum = askModelById(sumModelId, sPrompt).trim()
+                    if (_isDebating.value && roundTurns.isNotEmpty() && round < endRound) {
+                        val sPrompt = SmpProtocol.buildSummaryPrompt(state, roundTurns)
+                        val nextSum = askModelWithRetry(sumModelId, sPrompt, maxRetries = 1)
+                        if (!_isDebating.value) return@launch
                         if (nextSum.isNotBlank() && !nextSum.startsWith("Cloud error") && !nextSum.startsWith("[")) {
-                            runningSummary = nextSum.take(700)
-                            runCatching { sumFile.writeText(runningSummary) }
+                            state = state.copy(summary = SmpProtocol.cleanPlain(nextSum).take(750))
+                            SmpProtocol.saveStateAtomic(app, state)
+                            _smpStatus.value = state
                         }
                     }
                 }
-                appendMessage("Tool", "Autonomous talk finished ($maxTurns rounds).")
+                appendMessage("Tool", "SMP v1 finished (R${state.round} • ${state.facts.size} facts • ${state.lessons.size} lessons saved).")
             } finally {
                 _isDebating.value = false; _isGenerating.value = false; debateJob = null
             }

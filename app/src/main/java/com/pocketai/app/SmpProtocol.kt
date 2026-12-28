@@ -1,0 +1,314 @@
+package com.pocketai.app
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+data class SmpTurn(
+    val seq: Int,
+    val round: Int,
+    val speaker: String,
+    val msg: String,
+    val learned: String = "",
+    val consult: String = "",
+    val fact: String = "",
+    val ts: Long = System.currentTimeMillis()
+)
+
+data class SmpState(
+    val topic: String = "",
+    val modelA: String = "local",
+    val modelB: String = "gemini:gemini-4-hydrogen",
+    val labelA: String = "Model A",
+    val labelB: String = "Model B",
+    val round: Int = 0,
+    val lastSeq: Int = 0,
+    val summary: String = "",
+    val facts: List<String> = emptyList(),
+    val lessons: List<String> = emptyList(),
+    val openConsult: String = ""
+)
+
+object SmpProtocol {
+    private const val LOG_NAME = "smp_log.jsonl"
+    private const val STATE_NAME = "smp_state.json"
+
+    private val STOP_WORDS = setOf(
+        "the", "and", "for", "that", "this", "with", "you", "your", "are", "was",
+        "were", "have", "has", "had", "not", "but", "from", "they", "will", "would",
+        "could", "should", "about", "what", "when", "where", "which", "while", "into",
+        "more", "than", "then", "also", "very", "just", "only", "like", "your", "none",
+        "sir", "well", "okay", "sure", "let", "how", "why", "who", "can", "all"
+    )
+
+    fun logFile(ctx: Context): File = File(ctx.filesDir, LOG_NAME)
+    fun stateFile(ctx: Context): File = File(ctx.filesDir, STATE_NAME)
+
+    fun hasSavedSession(ctx: Context): Boolean {
+        val st = loadState(ctx) ?: return false
+        return st.topic.isNotBlank() && st.lastSeq > 0
+    }
+
+    fun resetSession(ctx: Context, topic: String, modelA: String, modelB: String, labelA: String, labelB: String): SmpState {
+        val st = SmpState(topic = topic, modelA = modelA, modelB = modelB, labelA = labelA, labelB = labelB)
+        runCatching { logFile(ctx).writeText("") }
+        saveStateAtomic(ctx, st)
+        return st
+    }
+
+    fun saveStateAtomic(ctx: Context, state: SmpState) {
+        runCatching {
+            val target = stateFile(ctx)
+            val tmp = File(ctx.filesDir, "$STATE_NAME.tmp")
+            val jo = JSONObject()
+                .put("topic", state.topic)
+                .put("modelA", state.modelA)
+                .put("modelB", state.modelB)
+                .put("labelA", state.labelA)
+                .put("labelB", state.labelB)
+                .put("round", state.round)
+                .put("lastSeq", state.lastSeq)
+                .put("summary", state.summary)
+                .put("openConsult", state.openConsult)
+                .put("facts", JSONArray().apply { state.facts.forEach { put(it) } })
+                .put("lessons", JSONArray().apply { state.lessons.forEach { put(it) } })
+            tmp.writeText(jo.toString())
+            if (!tmp.renameTo(target)) {
+                target.writeText(jo.toString())
+                tmp.delete()
+            }
+        }
+    }
+
+    fun loadState(ctx: Context): SmpState? = runCatching {
+        val f = stateFile(ctx)
+        if (!f.exists()) return null
+        val jo = JSONObject(f.readText())
+        val factsArr = jo.optJSONArray("facts") ?: JSONArray()
+        val lessonsArr = jo.optJSONArray("lessons") ?: JSONArray()
+        SmpState(
+            topic = jo.optString("topic", ""),
+            modelA = jo.optString("modelA", "local"),
+            modelB = jo.optString("modelB", "gemini:gemini-4-hydrogen"),
+            labelA = jo.optString("labelA", "Model A"),
+            labelB = jo.optString("labelB", "Model B"),
+            round = jo.optInt("round", 0),
+            lastSeq = jo.optInt("lastSeq", 0),
+            summary = jo.optString("summary", ""),
+            openConsult = jo.optString("openConsult", ""),
+            facts = (0 until factsArr.length()).map { factsArr.getString(it) },
+            lessons = (0 until lessonsArr.length()).map { lessonsArr.getString(it) }
+        )
+    }.getOrNull()
+
+    fun appendLog(ctx: Context, turn: SmpTurn) {
+        runCatching {
+            val jo = JSONObject()
+                .put("seq", turn.seq)
+                .put("round", turn.round)
+                .put("speaker", turn.speaker)
+                .put("msg", turn.msg)
+                .put("learned", turn.learned)
+                .put("consult", turn.consult)
+                .put("fact", turn.fact)
+                .put("ts", turn.ts)
+            logFile(ctx).appendText(jo.toString() + "\n")
+        }
+    }
+
+    fun loadRecentTurns(ctx: Context, limit: Int = 6): List<SmpTurn> = runCatching {
+        val f = logFile(ctx)
+        if (!f.exists()) return emptyList()
+        val buf = ArrayDeque<SmpTurn>(limit + 1)
+        f.forEachLine { line ->
+            if (line.isBlank()) return@forEachLine
+            parseLogLine(line)?.let { t ->
+                if (buf.size >= limit) buf.removeFirst()
+                buf.addLast(t)
+            }
+        }
+        buf.toList()
+    }.getOrDefault(emptyList())
+
+    private fun parseLogLine(line: String): SmpTurn? = runCatching {
+        val jo = JSONObject(line)
+        SmpTurn(
+            seq = jo.optInt("seq", 0),
+            round = jo.optInt("round", 0),
+            speaker = jo.optString("speaker", ""),
+            msg = jo.optString("msg", ""),
+            learned = jo.optString("learned", ""),
+            consult = jo.optString("consult", ""),
+            fact = jo.optString("fact", ""),
+            ts = jo.optLong("ts", 0L)
+        )
+    }.getOrNull()
+
+    fun cleanPlain(text: String): String {
+        return text
+            .replace(Regex("""\\text\{([^}]*)\}"""), "$1")
+            .replace(Regex("""\\dots\b"""), "...")
+            .replace(Regex("""\$([^$]{1,40})\$"""), "$1")
+            .replace(Regex("""[ \t]+\n"""), "\n")
+            .trim()
+    }
+
+    private fun cleanField(v: String): String {
+        val c = cleanPlain(v).trim().trim('"', '\'')
+        if (c.equals("none", true) || c.equals("n/a", true) || c == "-" || c == "—") return ""
+        return c.take(260)
+    }
+
+    fun parseTurn(raw: String, speaker: String, round: Int, seq: Int): SmpTurn {
+        val cleaned = cleanPlain(raw)
+        fun grab(label: String): String {
+            val rx = Regex("""(?im)^\s*(?:\*\*)?$label(?:\*\*)?\s*:\s*(.+)$""")
+            return rx.find(cleaned)?.groupValues?.get(1)?.trim().orEmpty()
+        }
+        val msgRaw = grab("MSG")
+        val learned = cleanField(grab("LEARNED"))
+        val consult = cleanField(grab("CONSULT"))
+        val fact = cleanField(grab("FACT"))
+
+        val msg = if (msgRaw.isNotBlank()) {
+            msgRaw
+        } else {
+            cleaned.lines()
+                .filterNot { Regex("""(?i)^\s*(?:\*\*)?(?:LEARNED|CONSULT|FACT)(?:\*\*)?\s*:""").containsMatchIn(it) }
+                .joinToString(" ")
+                .replace(Regex("""(?i)^\s*(?:\*\*)?MSG(?:\*\*)?\s*:\s*"""), "")
+                .trim()
+                .ifBlank { cleaned }
+        }
+        return SmpTurn(
+            seq = seq,
+            round = round,
+            speaker = speaker,
+            msg = msg.take(700),
+            learned = learned,
+            consult = consult,
+            fact = fact
+        )
+    }
+
+    private fun keywords(text: String): Set<String> =
+        text.lowercase()
+            .split(Regex("""\W+"""))
+            .filter { it.length >= 3 && it !in STOP_WORDS }
+            .toSet()
+
+    fun recallRelevant(ctx: Context, query: String, minExcludeSeq: Int, maxHits: Int = 2): List<SmpTurn> {
+        val qWords = keywords(query)
+        if (qWords.isEmpty()) return emptyList()
+        val scored = mutableListOf<Pair<Int, SmpTurn>>()
+        runCatching {
+            val f = logFile(ctx)
+            if (!f.exists()) return emptyList()
+            f.forEachLine { line ->
+                if (line.isBlank()) return@forEachLine
+                val t = parseLogLine(line) ?: return@forEachLine
+                if (t.seq >= minExcludeSeq) return@forEachLine
+                val overlap = keywords("${t.msg} ${t.fact} ${t.learned}").intersect(qWords).size
+                if (overlap >= 2) scored.add(overlap to t)
+            }
+        }
+        return scored.sortedByDescending { it.first }.take(maxHits).map { it.second }
+    }
+
+    fun isEcho(prev: String, cur: String): Boolean {
+        val a = keywords(prev)
+        val b = keywords(cur)
+        if (a.size < 4 || b.size < 4) return false
+        val inter = a.intersect(b).size.toFloat()
+        val union = a.union(b).size.toFloat().coerceAtLeast(1f)
+        return (inter / union) >= 0.78f
+    }
+
+    fun mergeTurnIntoState(state: SmpState, turn: SmpTurn): SmpState {
+        val nextFacts = if (turn.fact.isNotBlank() && state.facts.none { it.equals(turn.fact, true) }) {
+            (state.facts + turn.fact).takeLast(12)
+        } else state.facts
+
+        val lessonEntry = if (turn.learned.isNotBlank()) "[${turn.speaker}] ${turn.learned}" else ""
+        val nextLessons = if (lessonEntry.isNotBlank() && state.lessons.none { it.equals(lessonEntry, true) }) {
+            (state.lessons + lessonEntry).takeLast(12)
+        } else state.lessons
+
+        return state.copy(
+            round = maxOf(state.round, turn.round),
+            lastSeq = maxOf(state.lastSeq, turn.seq),
+            facts = nextFacts,
+            lessons = nextLessons,
+            openConsult = turn.consult
+        )
+    }
+
+    fun buildTurnPrompt(
+        state: SmpState,
+        recent: List<SmpTurn>,
+        recalled: List<SmpTurn>,
+        curLbl: String,
+        otherLbl: String,
+        isOpening: Boolean,
+        antiLoop: Boolean
+    ): String {
+        val sb = StringBuilder()
+        sb.append("SMP v1 Protocol — You are $curLbl talking autonomously with $otherLbl.\n")
+        sb.append("Topic: ${state.topic}\n")
+        sb.append("STRICT ROLE LOCK: You are ONLY $curLbl. Never speak or act as $otherLbl.\n")
+        if (state.summary.isNotBlank()) sb.append("\n[MEMORY SUMMARY]\n${state.summary}\n")
+        if (state.facts.isNotEmpty()) sb.append("\n[VERIFIED FACTS]\n").append(state.facts.joinToString("\n") { "- $it" }).append("\n")
+        if (state.lessons.isNotEmpty()) sb.append("\n[SHARED LESSONS LEARNED]\n").append(state.lessons.takeLast(6).joinToString("\n") { "- $it" }).append("\n")
+        if (recalled.isNotEmpty()) sb.append("\n[RECALLED FROM ARCHIVE]\n").append(recalled.joinToString("\n") { "[R${it.round}] ${it.speaker}: ${it.msg.take(220)}" }).append("\n")
+        if (recent.isNotEmpty()) sb.append("\n[RECENT TURNS]\n").append(recent.joinToString("\n") { "[R${it.round}] ${it.speaker}: ${it.msg}" }).append("\n")
+        if (state.openConsult.isNotBlank() && !isOpening) sb.append("\n[PENDING QUESTION FROM $otherLbl]\n${state.openConsult}\n")
+        if (antiLoop) sb.append("\nWARNING: Do NOT repeat your previous message. Advance with a brand-new point, move, or answer.\n")
+
+        sb.append(
+            "\nReply using ONLY these 4 plain-text lines (no LaTeX, no $, no markdown fences):\n" +
+            "MSG: <your direct reply in 2-4 crisp sentences>\n" +
+            "LEARNED: <1 new thing you learned from $otherLbl, or none>\n" +
+            "CONSULT: <1 sharp question to ask $otherLbl, or none>\n" +
+            "FACT: <1 agreed fact/exact state update, or none>"
+        )
+        return sb.toString()
+    }
+
+    fun buildSummaryPrompt(state: SmpState, latestPair: List<SmpTurn>): String {
+        val pairTxt = latestPair.joinToString("\n") { "[R${it.round}] ${it.speaker}: ${it.msg}" }
+        return "Compress this into a dense plain-text state summary (max 110 words) preserving exact roles (${state.labelA} vs ${state.labelB}), verified moves/decisions, disagreements, and current status. No LaTeX.\n" +
+            "Previous summary: ${state.summary.ifBlank { "(none)" }}\n" +
+            "Latest round:\n$pairTxt"
+    }
+
+    fun formatChatBubble(turn: SmpTurn): String = buildString {
+        append(turn.msg)
+        if (turn.learned.isNotBlank()) append("\n\n• Learned: ${turn.learned}")
+        if (turn.consult.isNotBlank()) append("\n• Consult: ${turn.consult}")
+        if (turn.fact.isNotBlank()) append("\n• Fact: ${turn.fact}")
+    }
+
+    fun exportTranscript(ctx: Context): String {
+        val st = loadState(ctx) ?: return "No SMP session saved yet."
+        val sb = StringBuilder()
+        sb.append("=== D-Cyph3r SMP v1 Transcript ===\n")
+        sb.append("Topic: ${st.topic}\nModels: ${st.labelA} vs ${st.labelB}\nRounds: ${st.round} | Turns: ${st.lastSeq}\n\n")
+        if (st.summary.isNotBlank()) sb.append("SUMMARY:\n${st.summary}\n\n")
+        if (st.facts.isNotEmpty()) sb.append("VERIFIED FACTS:\n").append(st.facts.joinToString("\n") { "- $it" }).append("\n\n")
+        if (st.lessons.isNotEmpty()) sb.append("LESSONS LEARNED:\n").append(st.lessons.joinToString("\n") { "- $it" }).append("\n\n")
+        sb.append("FULL LOG:\n")
+        val f = logFile(ctx)
+        if (f.exists()) {
+            f.forEachLine { line ->
+                parseLogLine(line)?.let { t ->
+                    sb.append("[R${t.round} #${t.seq}] ${t.speaker}: ${t.msg}\n")
+                    if (t.learned.isNotBlank()) sb.append("   Learned: ${t.learned}\n")
+                    if (t.consult.isNotBlank()) sb.append("   Consult: ${t.consult}\n")
+                    if (t.fact.isNotBlank()) sb.append("   Fact: ${t.fact}\n")
+                }
+            }
+        }
+        return sb.toString()
+    }
+}
