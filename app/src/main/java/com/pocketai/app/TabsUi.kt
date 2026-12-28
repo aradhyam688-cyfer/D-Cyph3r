@@ -306,7 +306,7 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color, onP
                 }
                 Text("Rounds (2 msgs each)", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(2, 4, 6, 8, 10).forEach { n -> FilterChip(selected = dTurns == n, onClick = { vm.saveDebateConfig(dA, dB, n) }, label = { Text("$n") }) }
+                    listOf(2, 4, 8, 20, 50, 0).forEach { n -> FilterChip(selected = dTurns == n, onClick = { vm.saveDebateConfig(dA, dB, n) }, label = { Text(if (n == 0) "∞" else "$n") }) }
                 }
                 OutlinedTextField(value = dTopic, onValueChange = { dTopic = it }, placeholder = { Text("Topic (e.g. Is AGI possible by 2030?)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 val smpSt by vm.smpStatus.collectAsState()

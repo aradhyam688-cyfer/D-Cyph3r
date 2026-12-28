@@ -517,12 +517,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val debateModelA = _debateModelA.asStateFlow()
     private val _debateModelB = MutableStateFlow(prefs.getString("debateB", "gemini:gemini-4-hydrogen") ?: "gemini:gemini-4-hydrogen")
     val debateModelB = _debateModelB.asStateFlow()
-    private val _debateTurns = MutableStateFlow(prefs.getInt("debateTurns", 4).coerceIn(1, 10))
+    private val _debateTurns = MutableStateFlow(prefs.getInt("debateTurns", 4).coerceIn(0, 200))
     val debateTurns = _debateTurns.asStateFlow()
     private var debateJob: kotlinx.coroutines.Job? = null
 
     fun saveDebateConfig(modelA: String, modelB: String, turns: Int) {
-        val t = turns.coerceIn(1, 10)
+        val t = turns.coerceIn(0, 200)
         _debateModelA.value = modelA; _debateModelB.value = modelB; _debateTurns.value = t
         prefs.edit().putString("debateA", modelA).putString("debateB", modelB).putInt("debateTurns", t).apply()
     }
@@ -594,11 +594,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val lblB = CouncilHelper.allMembers.firstOrNull { it.first == mB }?.second ?: mB
             SmpProtocol.resetSession(app, topic.trim(), mA, mB, lblA, lblB)
         }
+        val isUnlimited = extraRounds <= 0
         val startRound = state.round + 1
-        val endRound = state.round + extraRounds.coerceIn(1, 20)
+        val endRound = if (isUnlimited) Int.MAX_VALUE else state.round + extraRounds.coerceIn(1, 200)
+        val rangeLbl = if (isUnlimited) "R$startRound–∞" else "R$startRound–R$endRound"
         _smpStatus.value = state
         _isDebating.value = true; _isGenerating.value = true
-        appendMessage("Tool", "${if (resume) "Resuming" else "Starting"} SMP v1 (${state.labelA} ↔ ${state.labelB}, R$startRound–R$endRound): ${state.topic}")
+        appendMessage("Tool", "${if (resume) "Resuming" else "Starting"} SMP v1 (${state.labelA} ↔ ${state.labelB}, $rangeLbl): ${state.topic}")
 
         debateJob = viewModelScope.launch(Dispatchers.IO) {
             val sumModelId = when {
@@ -607,7 +609,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 else -> state.modelA
             }
             try {
-                for (round in startRound..endRound) {
+                var round = startRound
+                while (round <= endRound) {
                     if (!_isDebating.value) break
                     val roundTurns = mutableListOf<SmpTurn>()
                     for (turnIdx in 0..1) {
@@ -665,6 +668,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             _smpStatus.value = state
                         }
                     }
+                    round++
                 }
                 appendMessage("Tool", "SMP v1 finished (R${state.round} • ${state.facts.size} facts • ${state.lessons.size} lessons saved).")
             } finally {
