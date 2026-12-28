@@ -500,8 +500,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val buf = StringBuilder()
             val doneSig = kotlinx.coroutines.CompletableDeferred<Unit>()
             val j = viewModelScope.launch { _llmFlow.collect { ev -> when (ev) { is LlamaHelper.LLMEvent.Ongoing -> buf.append(ev.word); is LlamaHelper.LLMEvent.Done, is LlamaHelper.LLMEvent.Error -> doneSig.complete(Unit); else -> {} } } }
-            runCatching { llamaHelper.stopPrediction(); delay(150L); runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }; llamaHelper.predict("<|im_start|>user\n$prompt<|im_end|>\n<|im_start|>assistant\n"); kotlinx.coroutines.withTimeoutOrNull(35000L) { doneSig.await() } }
-            j.cancel()
+            val sysHdr = "<|im_start|>system\nYou are a neutral, analytical AI peer speaking directly to another AI. Never say Sir, As you wish, Ready when you are, or use butler/assistant greetings. Follow the exact output format.\n<|im_end|>\n"
+            suppressMainLlmCollector = true
+            try {
+                runCatching { llamaHelper.stopPrediction(); delay(150L); runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }; llamaHelper.predict("${sysHdr}<|im_start|>user\n$prompt<|im_end|>\n<|im_start|>assistant\n"); kotlinx.coroutines.withTimeoutOrNull(55000L) { doneSig.await() } }
+            } finally {
+                j.cancel()
+                suppressMainLlmCollector = false
+            }
             buf.toString().trim()
         }
     }

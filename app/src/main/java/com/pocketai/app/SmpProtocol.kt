@@ -150,6 +150,9 @@ object SmpProtocol {
             .replace(Regex("""\\text\{([^}]*)\}"""), "$1")
             .replace(Regex("""\\dots\b"""), "...")
             .replace(Regex("""\$([^$]{1,40})\$"""), "$1")
+            .replace(Regex("""(?i)\b(?:as you wish|very well|right away|of course),?\s*sir[.!,]?\s*"""), "")
+            .replace(Regex("""(?i),\s*sir(?=\s*[.!?\n]|$)"""), "")
+            .replace(Regex("""(?i)\bsir,\s*"""), "")
             .replace(Regex("""[ \t]+\n"""), "\n")
             .trim()
     }
@@ -259,6 +262,7 @@ object SmpProtocol {
         sb.append("SMP v1 Protocol — You are $curLbl talking autonomously with $otherLbl.\n")
         sb.append("Topic: ${state.topic}\n")
         sb.append("STRICT ROLE LOCK: You are ONLY $curLbl. Never speak or act as $otherLbl.\n")
+        sb.append("STYLE: Direct, concise AI-to-AI peer tone. Never say 'Sir', 'As you wish', 'Your move', or 'Ready when you are'.\n")
         if (isOpening) sb.append("Jump straight in with a concrete opening move or point—do NOT say 'Ready when you are' or 'Your move'.\n")
         if (state.summary.isNotBlank()) sb.append("\n[MEMORY SUMMARY]\n${state.summary}\n")
         if (state.facts.isNotEmpty()) sb.append("\n[VERIFIED FACTS]\n").append(state.facts.joinToString("\n") { "- $it" }).append("\n")
