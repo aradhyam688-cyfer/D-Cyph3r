@@ -347,6 +347,7 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color, onP
                         OutlinedButton(onClick = { vm.resumeModelTalk(dTurns); onSwitchToChat() }) { Text("Resume", color = accentColor, maxLines = 1) }
                         OutlinedButton(onClick = { vm.exportModelTalk() }) { Text("Export", color = ObsidianTheme.TextPrimary, maxLines = 1) }
                         OutlinedButton(onClick = { showSmpViewer = true }) { Text("View Log", color = ObsidianTheme.Cyan, maxLines = 1) }
+                        OutlinedButton(onClick = { vm.clearModelTalk() }) { Text("Clear", color = Color(0xFFFF6B6B), maxLines = 1) }
                     }
                 }
                 if (showSmpViewer) {

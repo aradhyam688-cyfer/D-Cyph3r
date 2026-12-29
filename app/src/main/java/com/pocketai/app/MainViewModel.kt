@@ -546,6 +546,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _smpStatus = MutableStateFlow(SmpProtocol.loadState(getApplication()))
     val smpStatus = _smpStatus.asStateFlow()
 
+    fun clearModelTalk() {
+        if (_isDebating.value) stopModelTalk()
+        SmpProtocol.clearSession(getApplication())
+        _smpStatus.value = null
+        appendMessage("Tool", "Cleared saved SMP session.")
+    }
+
     fun resumeModelTalk(extraRounds: Int = _debateTurns.value) {
         val st = SmpProtocol.loadState(getApplication())
         if (st == null || st.topic.isBlank()) { appendMessage("Tool", "No saved SMP session to resume."); return }
@@ -555,7 +562,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun exportModelTalk() {
         val ctx = getApplication<Application>()
         val txt = SmpProtocol.exportTranscript(ctx)
-        val fileName = "smp_talk_${System.currentTimeMillis() / 1000}.md"
+        val slug = SmpProtocol.loadState(ctx)?.topic.orEmpty().lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').take(20).ifBlank { "talk" }
+        val fileName = "smp_${slug}_${System.currentTimeMillis() / 1000}.md"
         val res = runCatching {
             val cv = android.content.ContentValues().apply {
                 put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, fileName)
@@ -608,6 +616,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 state.modelB != "local" && getProviderKey(CloudProvider.entries.firstOrNull { state.modelB.startsWith(it.name, true) } ?: CloudProvider.GEMINI).isNotBlank() -> state.modelB
                 else -> state.modelA
             }
+            var lastTurnDone = false
             try {
                 var round = startRound
                 while (round <= endRound) {
@@ -624,6 +633,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         val recalled = SmpProtocol.recallRelevant(app, querySeed, minExclude, maxHits = 2)
                         val prevMine = recent.lastOrNull { it.speaker == curLbl }?.msg.orEmpty()
 
+                        val webSnippet = if (_liveWeb.value && !_offlineOnly.value && isOnline() && state.openConsult.isNotBlank()) {
+                            runCatching { CloudHelper.fetchWebText(state.openConsult).take(550) }.getOrDefault("")
+                        } else ""
                         val prompt = SmpProtocol.buildTurnPrompt(
                             state = state,
                             recent = recent,
@@ -631,12 +643,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             curLbl = curLbl,
                             otherLbl = otherLbl,
                             isOpening = (state.lastSeq == 0),
-                            antiLoop = false
+                            antiLoop = false,
+                            webSnippet = webSnippet
                         )
                         var raw = askModelWithRetry(curId, prompt)
                         if (!_isDebating.value) return@launch
                         if (raw.isBlank() && curId == "local") {
-                            val shortPrompt = "Topic: ${state.topic}. You are $curLbl replying to $otherLbl. Last message: ${recent.lastOrNull()?.msg?.take(160).orEmpty()}. Reply with one short line: MSG: <your reply>"
+                            val last2 = recent.takeLast(2).joinToString(" | ") { "${it.speaker}: ${it.msg.take(140)}" }
+                            val shortPrompt = "Topic: ${state.topic}. Role: $curLbl. Summary: ${state.summary.take(220)}. Recent: $last2. Reply concisely: MSG: <your reply>"
                             raw = askModelWithRetry(curId, shortPrompt, maxRetries = 1)
                             if (!_isDebating.value) return@launch
                         }
@@ -669,10 +683,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                         val roleLbl = if (curId == "local") "$curLbl • R$round" else "Cloud ($curLbl • R$round)"
                         appendMessage(roleLbl, SmpProtocol.formatChatBubble(parsed))
-                        if (parsed.status == "DONE" && state.lastSeq >= 2) {
-                            appendMessage("Tool", "Goal achieved — SMP talk halted cleanly at R$round (#${parsed.seq}) by $curLbl.")
+                        val hardEnd = state.lastSeq >= 2 && SmpProtocol.isHardEndState(parsed.msg)
+                        if (hardEnd || (parsed.status == "DONE" && lastTurnDone && state.lastSeq >= 2)) {
+                            appendMessage("Tool", "Goal achieved — SMP talk halted cleanly at R$round (#${parsed.seq}).")
                             return@launch
                         }
+                        lastTurnDone = (parsed.status == "DONE")
                         delay(450L)
                     }
                     if (_isDebating.value && roundTurns.isNotEmpty() && round < endRound && (round % 2 == 0)) {

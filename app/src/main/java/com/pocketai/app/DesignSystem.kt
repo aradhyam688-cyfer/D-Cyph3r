@@ -214,7 +214,8 @@ fun GlassyPillButton(selected: Boolean, accentColor: Color, onClick: () -> Unit,
 }
 
 @Composable
-fun GlassyComposerBar(text: String, onTextChange: (String) -> Unit, accentColor: Color, hint: String, isListening: Boolean, onAttach: () -> Unit, onMic: () -> Unit, onSend: () -> Unit) {
+fun GlassyComposerBar(text: String, onTextChange: (String) -> Unit, accentColor: Color, hint: String, isListening: Boolean, onAttach: () -> Unit, onMic: () -> Unit, onSend: () -> Unit, hasAttachment: Boolean = false) {
+    val canSend = text.isNotBlank() || hasAttachment
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(28.dp), color = ObsidianTheme.Card, border = BorderStroke(1.dp, ObsidianTheme.TopLitBorder)) {
             Row(modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -228,17 +229,17 @@ fun GlassyComposerBar(text: String, onTextChange: (String) -> Unit, accentColor:
             }
         }
         Surface(
-            onClick = { if (text.isNotBlank()) onSend() else onMic() },
+            onClick = { if (canSend) onSend() else onMic() },
             shape = CircleShape,
-            color = if (text.isNotBlank() || isListening) accentColor else ObsidianTheme.Pill,
+            color = if (canSend || isListening) accentColor else ObsidianTheme.Pill,
             border = BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)),
             modifier = Modifier.size(46.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
-                    if (text.isNotBlank()) Icons.AutoMirrored.Rounded.Send else Icons.Rounded.GraphicEq,
-                    contentDescription = if (text.isNotBlank()) "Send" else "Voice",
-                    tint = if (text.isNotBlank() || isListening) Color.Black else Color.White,
+                    if (canSend) Icons.AutoMirrored.Rounded.Send else Icons.Rounded.GraphicEq,
+                    contentDescription = if (canSend) "Send" else "Voice",
+                    tint = if (canSend || isListening) Color.Black else Color.White,
                     modifier = Modifier.size(20.dp)
                 )
             }

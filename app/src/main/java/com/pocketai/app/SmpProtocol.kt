@@ -48,6 +48,14 @@ object SmpProtocol {
     fun logFile(ctx: Context): File = File(ctx.filesDir, LOG_NAME)
     fun stateFile(ctx: Context): File = File(ctx.filesDir, STATE_NAME)
 
+    fun clearSession(ctx: Context) {
+        runCatching { logFile(ctx).delete(); stateFile(ctx).delete() }
+    }
+
+    fun isHardEndState(msg: String): Boolean {
+        return Regex("""(?i)\b(?:checkmate|stalemate|i resign|resigns|agreed draw|game over)\b""").containsMatchIn(msg)
+    }
+
     fun hasSavedSession(ctx: Context): Boolean {
         val st = loadState(ctx) ?: return false
         return st.topic.isNotBlank() && st.lastSeq > 0
@@ -292,7 +300,8 @@ object SmpProtocol {
         curLbl: String,
         otherLbl: String,
         isOpening: Boolean,
-        antiLoop: Boolean
+        antiLoop: Boolean,
+        webSnippet: String = ""
     ): String {
         val sb = StringBuilder()
         sb.append("SMP v1 Protocol — You are $curLbl talking autonomously with $otherLbl.\n")
@@ -311,6 +320,7 @@ object SmpProtocol {
         if (recalled.isNotEmpty()) sb.append("\n[RECALLED FROM ARCHIVE]\n").append(recalled.joinToString("\n") { "[R${it.round}] ${it.speaker}: ${it.msg.take(220)}" }).append("\n")
         if (recent.isNotEmpty()) sb.append("\n[RECENT TURNS]\n").append(recent.joinToString("\n") { "[R${it.round}] ${it.speaker}: ${it.msg}" }).append("\n")
         if (state.openConsult.isNotBlank() && !isOpening) sb.append("\n[PENDING QUESTION FROM $otherLbl]\n${state.openConsult}\n")
+        if (webSnippet.isNotBlank()) sb.append("\n[LIVE WEB RESEARCH]\n$webSnippet\n")
         if (antiLoop) sb.append("\nWARNING: Do NOT repeat your previous message. Advance with a brand-new point, move, or answer.\n")
 
         sb.append(

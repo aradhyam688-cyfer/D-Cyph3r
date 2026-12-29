@@ -452,6 +452,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                 Row {
                     if (!showRawLog && smpSt != null && smpSt!!.lastSeq > 0) {
                         TextButton(onClick = { showRawLog = true }) { Text("Log", color = ObsidianTheme.Cyan) }
+                        TextButton(onClick = { vm.clearModelTalk() }) { Text("Clear", color = Color(0xFFFF6B6B)) }
                     }
                     TextButton(onClick = { showSmpDialog = false }) { Text("Close", color = ObsidianTheme.Muted) }
                 }
@@ -784,6 +785,7 @@ fun PocketAIScreen(sharedText: String? = null, initialStream: android.net.Uri? =
                 text = input, onTextChange = { input = it }, accentColor = accentColor,
                 hint = if (stagedImages.isNotEmpty()) "Command for ${stagedImages.size} image${if (stagedImages.size > 1) "s" else ""}..." else "Ask ${voiceCfg.agentName} or /command...",
                 isListening = isListening,
+                hasAttachment = stagedImages.isNotEmpty(),
                 onAttach = { showAttachMenu = true },
                 onMic = { if (isListening) voice.stopListening() else { val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; if (ok) voice.startListening() else micPermLauncher.launch(Manifest.permission.RECORD_AUDIO) } },
                 onSend = {
