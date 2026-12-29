@@ -27,6 +27,8 @@ data class SmpState(
     val lastSeq: Int = 0,
     val summary: String = "",
     val facts: List<String> = emptyList(),
+    val pendingFacts: List<String> = emptyList(),
+    val moves: List<String> = emptyList(),
     val lessons: List<String> = emptyList(),
     val openConsult: String = ""
 )
@@ -73,6 +75,8 @@ object SmpProtocol {
                 .put("summary", state.summary)
                 .put("openConsult", state.openConsult)
                 .put("facts", JSONArray().apply { state.facts.forEach { put(it) } })
+                .put("pendingFacts", JSONArray().apply { state.pendingFacts.forEach { put(it) } })
+                .put("moves", JSONArray().apply { state.moves.forEach { put(it) } })
                 .put("lessons", JSONArray().apply { state.lessons.forEach { put(it) } })
             tmp.writeText(jo.toString())
             if (!tmp.renameTo(target)) {
@@ -87,6 +91,8 @@ object SmpProtocol {
         if (!f.exists()) return null
         val jo = JSONObject(f.readText())
         val factsArr = jo.optJSONArray("facts") ?: JSONArray()
+        val pendArr = jo.optJSONArray("pendingFacts") ?: JSONArray()
+        val movesArr = jo.optJSONArray("moves") ?: JSONArray()
         val lessonsArr = jo.optJSONArray("lessons") ?: JSONArray()
         SmpState(
             topic = jo.optString("topic", ""),
@@ -99,6 +105,8 @@ object SmpProtocol {
             summary = jo.optString("summary", ""),
             openConsult = jo.optString("openConsult", ""),
             facts = (0 until factsArr.length()).map { factsArr.getString(it) },
+            pendingFacts = (0 until pendArr.length()).map { pendArr.getString(it) },
+            moves = (0 until movesArr.length()).map { movesArr.getString(it) },
             lessons = (0 until lessonsArr.length()).map { lessonsArr.getString(it) }
         )
     }.getOrNull()
@@ -233,11 +241,33 @@ object SmpProtocol {
         return (inter / union) >= 0.58f
     }
 
-    fun mergeTurnIntoState(state: SmpState, turn: SmpTurn): SmpState {
+    private val SAN_RX = Regex("""\b(?:O-O-O|O-O|[KQRBN][a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?[+#]?|[a-h]x[a-h][1-8](?:=[QRBN])?[+#]?|[a-h][1-8](?:=[QRBN])?[+#]?)\b""")
+
+    fun isChessTopic(topic: String): Boolean = topic.contains("chess", true)
+
+    fun extractChessMove(msg: String): String {
+        val m = SAN_RX.find(msg.take(80)) ?: SAN_RX.find(msg) ?: return ""
+        return m.value
+    }
+
+    fun mergeTurnIntoState(state: SmpState, turn: SmpTurn, isTrustedSource: Boolean = true): SmpState {
         val factEntry = if (turn.fact.isNotBlank()) "[${turn.speaker}] ${turn.fact}" else ""
-        val nextFacts = if (factEntry.isNotBlank() && state.facts.none { it.equals(factEntry, true) }) {
-            (state.facts + factEntry).takeLast(12)
-        } else state.facts
+        val nextFacts: List<String>
+        val nextPending: List<String>
+        if (factEntry.isNotBlank()) {
+            if (isTrustedSource) {
+                nextFacts = if (state.facts.none { it.equals(factEntry, true) }) (state.facts + factEntry).takeLast(12) else state.facts
+                nextPending = state.pendingFacts.takeLast(6)
+            } else {
+                nextFacts = state.facts
+                nextPending = if (state.pendingFacts.none { it.equals(factEntry, true) }) (state.pendingFacts + factEntry).takeLast(6) else state.pendingFacts
+            }
+        } else {
+            nextFacts = state.facts
+            nextPending = if (isTrustedSource) emptyList() else state.pendingFacts
+        }
+        val move = if (isChessTopic(state.topic)) extractChessMove(turn.msg) else ""
+        val nextMoves = if (move.isNotBlank()) (state.moves + "${turn.speaker.take(1)}:$move").takeLast(24) else state.moves
 
         val lessonEntry = if (turn.learned.isNotBlank()) "[${turn.speaker}] ${turn.learned}" else ""
         val nextLessons = if (lessonEntry.isNotBlank() && state.lessons.none { it.equals(lessonEntry, true) }) {
@@ -248,6 +278,8 @@ object SmpProtocol {
             round = maxOf(state.round, turn.round),
             lastSeq = maxOf(state.lastSeq, turn.seq),
             facts = nextFacts,
+            pendingFacts = nextPending,
+            moves = nextMoves,
             lessons = nextLessons,
             openConsult = turn.consult
         )
@@ -272,7 +304,9 @@ object SmpProtocol {
         }
         if (isOpening) sb.append("Jump straight in with a concrete opening move or point—do NOT say 'Ready when you are' or 'Your move'.\n")
         if (state.summary.isNotBlank()) sb.append("\n[MEMORY SUMMARY]\n${state.summary}\n")
+        if (isChessTopic(state.topic) && state.moves.isNotEmpty()) sb.append("\n[MOVE LIST]\n").append(state.moves.joinToString(" ")).append("\n")
         if (state.facts.isNotEmpty()) sb.append("\n[VERIFIED FACTS]\n").append(state.facts.joinToString("\n") { "- $it" }).append("\n")
+        if (state.pendingFacts.isNotEmpty()) sb.append("\n[UNVERIFIED CLAIMS — verify or correct]\n").append(state.pendingFacts.joinToString("\n") { "- $it" }).append("\n")
         if (state.lessons.isNotEmpty()) sb.append("\n[SHARED LESSONS LEARNED]\n").append(state.lessons.takeLast(6).joinToString("\n") { "- $it" }).append("\n")
         if (recalled.isNotEmpty()) sb.append("\n[RECALLED FROM ARCHIVE]\n").append(recalled.joinToString("\n") { "[R${it.round}] ${it.speaker}: ${it.msg.take(220)}" }).append("\n")
         if (recent.isNotEmpty()) sb.append("\n[RECENT TURNS]\n").append(recent.joinToString("\n") { "[R${it.round}] ${it.speaker}: ${it.msg}" }).append("\n")
@@ -310,7 +344,9 @@ object SmpProtocol {
         sb.append("=== D-Cyph3r SMP v1 Transcript ===\n")
         sb.append("Topic: ${st.topic}\nModels: ${st.labelA} vs ${st.labelB}\nRounds: ${st.round} | Turns: ${st.lastSeq}\n\n")
         if (st.summary.isNotBlank()) sb.append("SUMMARY:\n${st.summary}\n\n")
+        if (st.moves.isNotEmpty()) sb.append("MOVE LIST:\n").append(st.moves.joinToString(" ")).append("\n\n")
         if (st.facts.isNotEmpty()) sb.append("VERIFIED FACTS:\n").append(st.facts.joinToString("\n") { "- $it" }).append("\n\n")
+        if (st.pendingFacts.isNotEmpty()) sb.append("UNVERIFIED CLAIMS:\n").append(st.pendingFacts.joinToString("\n") { "- $it" }).append("\n\n")
         if (st.lessons.isNotEmpty()) sb.append("LESSONS LEARNED:\n").append(st.lessons.joinToString("\n") { "- $it" }).append("\n\n")
         sb.append("FULL LOG:\n")
         val f = logFile(ctx)

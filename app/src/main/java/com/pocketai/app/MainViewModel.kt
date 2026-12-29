@@ -635,11 +635,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                         var raw = askModelWithRetry(curId, prompt)
                         if (!_isDebating.value) return@launch
+                        if (raw.isBlank() && curId == "local") {
+                            val shortPrompt = "Topic: ${state.topic}. You are $curLbl replying to $otherLbl. Last message: ${recent.lastOrNull()?.msg?.take(160).orEmpty()}. Reply with one short line: MSG: <your reply>"
+                            raw = askModelWithRetry(curId, shortPrompt, maxRetries = 1)
+                            if (!_isDebating.value) return@launch
+                        }
                         if (raw.isBlank() || raw.startsWith("[Local GGUF not loaded]") || raw.startsWith("[No API key") || raw.startsWith("Cloud error")) {
                             appendMessage("Tool", "$curLbl paused (state saved on disk — tap Resume): ${raw.ifBlank { "empty reply / timeout" }}")
                             return@launch
                         }
                         var parsed = SmpProtocol.parseTurn(raw, curLbl, round, state.lastSeq + 1)
+                        if (SmpProtocol.isChessTopic(state.topic) && SmpProtocol.extractChessMove(parsed.msg).isBlank()) {
+                            val chessNudge = "CHESS FORMAT ERROR: Your last reply contained NO valid chess move notation!\nRespond with ONE legal move first (e.g. 'MSG: Nf3 ...' or 'MSG: 11. Bb3 ...' or 'MSG: O-O ...').\nRecent move list: ${state.moves.takeLast(10).joinToString(" ").ifBlank { "(opening)" }}\n$prompt"
+                            val retryChess = askModelWithRetry(curId, chessNudge, maxRetries = 1)
+                            if (!_isDebating.value) return@launch
+                            if (retryChess.isNotBlank() && !retryChess.startsWith("Cloud error") && !retryChess.startsWith("[")) {
+                                parsed = SmpProtocol.parseTurn(retryChess, curLbl, round, state.lastSeq + 1)
+                            }
+                        }
                         if (prevMine.isNotBlank() && SmpProtocol.isEcho(prevMine, parsed.msg)) {
                             val nudge = SmpProtocol.buildTurnPrompt(state, recent, recalled, curLbl, otherLbl, isOpening = false, antiLoop = true)
                             val retryRaw = askModelWithRetry(curId, nudge, maxRetries = 1)
@@ -649,7 +662,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         }
                         SmpProtocol.appendLog(app, parsed)
-                        state = SmpProtocol.mergeTurnIntoState(state, parsed)
+                        state = SmpProtocol.mergeTurnIntoState(state, parsed, isTrustedSource = (curId != "local"))
                         SmpProtocol.saveStateAtomic(app, state)
                         _smpStatus.value = state
                         roundTurns.add(parsed)
