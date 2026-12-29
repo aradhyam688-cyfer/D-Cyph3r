@@ -649,7 +649,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         var raw = askModelWithRetry(curId, prompt)
                         if (!_isDebating.value) return@launch
                         if (raw.isBlank() && curId == "local") {
-                            val last2 = recent.takeLast(2).joinToString(" | ") { "${it.speaker}: ${it.msg.take(140)}" }
+                            val last2 = recent.takeLast(2).joinToString("\n") { "${it.speaker}: ${it.msg.take(140)}" }
                             val shortPrompt = "Topic: ${state.topic}. Role: $curLbl. Summary: ${state.summary.take(220)}. Recent: $last2. Reply concisely: MSG: <your reply>"
                             raw = askModelWithRetry(curId, shortPrompt, maxRetries = 1)
                             if (!_isDebating.value) return@launch

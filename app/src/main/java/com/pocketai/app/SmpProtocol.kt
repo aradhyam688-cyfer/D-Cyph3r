@@ -53,7 +53,7 @@ object SmpProtocol {
     }
 
     fun isHardEndState(msg: String): Boolean {
-        return Regex("""(?i)\b(?:checkmate|stalemate|i resign|resigns|agreed draw|game over)\b""").containsMatchIn(msg)
+        return Regex("""(?i)\b(?:checkmate|stalemate|i resign|resigns|i concede|forfeit|match aborted|session is terminated|agreed draw|game over)\b""").containsMatchIn(msg)
     }
 
     fun hasSavedSession(ctx: Context): Boolean {
