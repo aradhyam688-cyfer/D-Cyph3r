@@ -226,7 +226,7 @@ object SmpProtocol {
         if (a.size < 4 || b.size < 4) return false
         val inter = a.intersect(b).size.toFloat()
         val union = a.union(b).size.toFloat().coerceAtLeast(1f)
-        return (inter / union) >= 0.78f
+        return (inter / union) >= 0.58f
     }
 
     fun mergeTurnIntoState(state: SmpState, turn: SmpTurn): SmpState {
@@ -263,6 +263,9 @@ object SmpProtocol {
         sb.append("Topic: ${state.topic}\n")
         sb.append("STRICT ROLE LOCK: You are ONLY $curLbl. Never speak or act as $otherLbl.\n")
         sb.append("STYLE: Direct, concise AI-to-AI peer tone. Never say 'Sir', 'As you wish', 'Your move', or 'Ready when you are'.\n")
+        if (state.topic.contains("chess", true)) {
+            sb.append("CHESS RULE: Start MSG with ONE legal standard algebraic move (e.g. '1. e4', '1... e5', '2. Nf3', 'O-O'). Never invent non-existent moves or repeat a plan without playing a concrete square move.\n")
+        }
         if (isOpening) sb.append("Jump straight in with a concrete opening move or point—do NOT say 'Ready when you are' or 'Your move'.\n")
         if (state.summary.isNotBlank()) sb.append("\n[MEMORY SUMMARY]\n${state.summary}\n")
         if (state.facts.isNotEmpty()) sb.append("\n[VERIFIED FACTS]\n").append(state.facts.joinToString("\n") { "- $it" }).append("\n")
@@ -284,7 +287,7 @@ object SmpProtocol {
 
     fun buildSummaryPrompt(state: SmpState, latestPair: List<SmpTurn>): String {
         val pairTxt = latestPair.joinToString("\n") { "[R${it.round}] ${it.speaker}: ${it.msg}" }
-        return "Compress this into a dense plain-text state summary (max 110 words) preserving exact roles (${state.labelA} vs ${state.labelB}), verified moves/decisions, disagreements, and current status. No LaTeX.\n" +
+        return "Compress this into a dense plain-text state summary (max 110 words). Keep the EXACT roles from the topic verbatim — never swap sides or colors. Topic: ${state.topic}. Models: ${state.labelA} vs ${state.labelB}. Record only concrete moves/decisions and current status. No LaTeX.\n" +
             "Previous summary: ${state.summary.ifBlank { "(none)" }}\n" +
             "Latest round:\n$pairTxt"
     }
