@@ -330,7 +330,7 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color, onP
                 if (smpSt != null && smpSt!!.lastSeq > 0) {
                     Text("Saved SMP v1 • R${smpSt!!.round} • ${smpSt!!.facts.size} facts • ${smpSt!!.lessons.size} lessons", style = ObsidianTheme.Mono.copy(fontSize = 11.sp), color = ObsidianTheme.Cyan)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         enabled = dActive || dTopic.isNotBlank(),
                         onClick = {
@@ -344,9 +344,9 @@ fun ToolsManagerTab(vm: MainViewModel, accentColor: Color, dynBorder: Color, onP
                         colors = ButtonDefaults.buttonColors(containerColor = if (dActive) Color(0xFFEF4444) else accentColor)
                     ) { Text(if (dActive) "Stop Talk" else "Start Talk", color = Color.White) }
                     if (!dActive && smpSt != null && smpSt!!.lastSeq > 0) {
-                        OutlinedButton(onClick = { vm.resumeModelTalk(dTurns); onSwitchToChat() }) { Text("Resume", color = accentColor) }
-                        OutlinedButton(onClick = { vm.exportModelTalk() }) { Text("Export", color = ObsidianTheme.TextPrimary) }
-                        OutlinedButton(onClick = { showSmpViewer = true }) { Text("View Log", color = ObsidianTheme.Cyan) }
+                        OutlinedButton(onClick = { vm.resumeModelTalk(dTurns); onSwitchToChat() }) { Text("Resume", color = accentColor, maxLines = 1) }
+                        OutlinedButton(onClick = { vm.exportModelTalk() }) { Text("Export", color = ObsidianTheme.TextPrimary, maxLines = 1) }
+                        OutlinedButton(onClick = { showSmpViewer = true }) { Text("View Log", color = ObsidianTheme.Cyan, maxLines = 1) }
                     }
                 }
                 if (showSmpViewer) {

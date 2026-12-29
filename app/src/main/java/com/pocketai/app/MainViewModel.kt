@@ -658,7 +658,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         appendMessage(roleLbl, SmpProtocol.formatChatBubble(parsed))
                         delay(450L)
                     }
-                    if (_isDebating.value && roundTurns.isNotEmpty() && round < endRound) {
+                    if (_isDebating.value && roundTurns.isNotEmpty() && round < endRound && (round % 2 == 0)) {
                         val sPrompt = SmpProtocol.buildSummaryPrompt(state, roundTurns)
                         val nextSum = askModelWithRetry(sumModelId, sPrompt, maxRetries = 1)
                         if (!_isDebating.value) return@launch
