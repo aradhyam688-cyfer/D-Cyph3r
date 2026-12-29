@@ -170,6 +170,8 @@ object SmpProtocol {
             .replace(Regex("""(?i)\b(?:as you wish|very well|right away|of course),?\s*sir[.!,]?\s*"""), "")
             .replace(Regex("""(?i),\s*sir(?=\s*[.!?\n]|$)"""), "")
             .replace(Regex("""(?i)\bsir,\s*"""), "")
+            .replace(Regex("""(?i)\b(?:STATUS|REPLY|REPLIES|MSG)\s*:\s*(?:CONTINUE|DONE|COMPLETE|HALT)?\s*"""), "")
+            .replace(Regex(""" {2,}"""), " ")
             .replace(Regex("""[ \t]+\n"""), "\n")
             .trim()
     }
