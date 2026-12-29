@@ -636,7 +636,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         var raw = askModelWithRetry(curId, prompt)
                         if (!_isDebating.value) return@launch
                         if (raw.isBlank() || raw.startsWith("[Local GGUF not loaded]") || raw.startsWith("[No API key") || raw.startsWith("Cloud error")) {
-                            appendMessage("Tool", "$curLbl paused (state saved on disk — tap Resume): $raw")
+                            appendMessage("Tool", "$curLbl paused (state saved on disk — tap Resume): ${raw.ifBlank { "empty reply / timeout" }}")
                             return@launch
                         }
                         var parsed = SmpProtocol.parseTurn(raw, curLbl, round, state.lastSeq + 1)
@@ -656,6 +656,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                         val roleLbl = if (curId == "local") "$curLbl • R$round" else "Cloud ($curLbl • R$round)"
                         appendMessage(roleLbl, SmpProtocol.formatChatBubble(parsed))
+                        if (parsed.status == "DONE" && state.lastSeq >= 2) {
+                            appendMessage("Tool", "Goal achieved — SMP talk halted cleanly at R$round (#${parsed.seq}) by $curLbl.")
+                            return@launch
+                        }
                         delay(450L)
                     }
                     if (_isDebating.value && roundTurns.isNotEmpty() && round < endRound && (round % 2 == 0)) {

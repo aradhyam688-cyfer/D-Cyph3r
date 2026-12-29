@@ -13,6 +13,7 @@ data class SmpTurn(
     val learned: String = "",
     val consult: String = "",
     val fact: String = "",
+    val status: String = "CONTINUE",
     val ts: Long = System.currentTimeMillis()
 )
 
@@ -185,6 +186,8 @@ object SmpProtocol {
                 .trim()
                 .ifBlank { cleaned }
         }
+        val statusRaw = grab("STATUS").uppercase()
+        val status = if (statusRaw.startsWith("DONE") || statusRaw.startsWith("COMPLETE") || statusRaw.startsWith("HALT")) "DONE" else "CONTINUE"
         return SmpTurn(
             seq = seq,
             round = round,
@@ -192,7 +195,8 @@ object SmpProtocol {
             msg = msg.take(700),
             learned = learned,
             consult = consult,
-            fact = fact
+            fact = fact,
+            status = status
         )
     }
 
@@ -280,7 +284,8 @@ object SmpProtocol {
             "MSG: <your direct reply in 2-4 crisp sentences>\n" +
             "LEARNED: <1 new thing you learned from $otherLbl, or none>\n" +
             "CONSULT: <1 sharp question to ask $otherLbl, or none>\n" +
-            "FACT: <1 agreed fact/exact state update, or none>"
+            "FACT: <1 agreed fact/exact state update, or none>\n" +
+            "STATUS: <DONE only if the topic goal is completely finished (e.g. checkmate/draw/consensus reached), else CONTINUE>"
         )
         return sb.toString()
     }
