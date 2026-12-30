@@ -276,8 +276,10 @@ object SmpProtocol {
             nextFacts = state.facts
             nextPending = if (isTrustedSource) emptyList() else state.pendingFacts
         }
-        val move = if (isChessTopic(state.topic)) extractChessMove(turn.msg) else ""
-        val nextMoves = if (move.isNotBlank()) (state.moves + "${turn.speaker.take(1)}:$move").takeLast(24) else state.moves
+        val cleanPrevMoves = state.moves.map { it.substringAfter(":").trim() }.filter { it.isNotBlank() }
+        val rawMove = if (isChessTopic(state.topic)) extractChessMove(turn.msg) else ""
+        val move = if (rawMove.isNotBlank() && ChessTracker.isLegalMove(cleanPrevMoves, rawMove)) rawMove else ""
+        val nextMoves = if (move.isNotBlank()) (state.moves + "${turn.speaker.take(1)}:$move").takeLast(120) else state.moves
 
         val lessonEntry = if (turn.learned.isNotBlank()) "[${turn.speaker}] ${turn.learned}" else ""
         val nextLessons = if (lessonEntry.isNotBlank() && state.lessons.none { it.equals(lessonEntry, true) }) {
@@ -311,8 +313,9 @@ object SmpProtocol {
             cb.append("ROLE: $curLbl (partner: $otherLbl)\n")
             cb.append("TOPIC: ${state.topic}\n")
             if (isChessTopic(state.topic)) {
-                cb.append("MOVES: ${state.moves.takeLast(8).joinToString(" ").ifBlank { "(opening)" }}\n")
-                cb.append("RULE: Start MSG with ONE legal SAN move (e.g. e4, Nf3, O-O). No extra prose moves.\n")
+                val cm = state.moves.map { it.substringAfter(":").trim() }.filter { it.isNotBlank() }
+                cb.append("MOVES: ${state.moves.takeLast(10).joinToString(" ").ifBlank { "(opening)" }}\n")
+                cb.append(ChessTracker.promptBlock(cm, maxList = 24)).append("\n")
             }
             if (state.facts.isNotEmpty()) cb.append("FACTS:\n").append(state.facts.takeLast(3).joinToString("\n") { "- $it" }).append("\n")
             if (state.openConsult.isNotBlank() && !isOpening) cb.append("QUESTION: ${state.openConsult}\n")
@@ -333,7 +336,11 @@ object SmpProtocol {
         }
         if (isOpening) sb.append("Jump straight in with a concrete opening move or point—do NOT say 'Ready when you are' or 'Your move'.\n")
         if (state.summary.isNotBlank()) sb.append("\n[MEMORY SUMMARY]\n${state.summary}\n")
-        if (isChessTopic(state.topic) && state.moves.isNotEmpty()) sb.append("\n[MOVE LIST]\n").append(state.moves.joinToString(" ")).append("\n")
+        if (isChessTopic(state.topic)) {
+            val cm = state.moves.map { it.substringAfter(":").trim() }.filter { it.isNotBlank() }
+            if (state.moves.isNotEmpty()) sb.append("\n[MOVE LIST]\n").append(state.moves.joinToString(" ")).append("\n")
+            sb.append("\n[CHESS BOARD & LEGAL MOVES]\n").append(ChessTracker.promptBlock(cm, maxList = 40)).append("\n")
+        }
         if (state.facts.isNotEmpty()) sb.append("\n[VERIFIED FACTS]\n").append(state.facts.joinToString("\n") { "- $it" }).append("\n")
         if (state.pendingFacts.isNotEmpty()) sb.append("\n[UNVERIFIED CLAIMS — verify or correct]\n").append(state.pendingFacts.joinToString("\n") { "- $it" }).append("\n")
         if (state.lessons.isNotEmpty()) sb.append("\n[SHARED LESSONS LEARNED]\n").append(state.lessons.takeLast(6).joinToString("\n") { "- $it" }).append("\n")
