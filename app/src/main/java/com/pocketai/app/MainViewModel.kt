@@ -1591,6 +1591,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun sendMessage(userText: String) {
+        @Suppress("NAME_SHADOWING")
+        val userText = PromptSpellFixer.fixForModel(userText)
         val trimmed = userText.trim()
         if (Regex("""(?i)^(?:show|list)\s+scheduled\s+messages?$""").matches(trimmed)) {
             val arr = runCatching { org.json.JSONArray(getApplication<Application>().getSharedPreferences("pocketai_sched", Context.MODE_PRIVATE).getString("items", "[]")) }.getOrNull()
@@ -2018,6 +2020,93 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 return
             }
+        }
+        if (trimmed.startsWith("/task", ignoreCase = true)) {
+            val app = getApplication<Application>()
+            val arg = trimmed.replaceFirst(Regex("(?i)^/task\\s*"), "").trim()
+            val cmd = arg.substringBefore(" ").lowercase()
+            val rest = arg.substringAfter(" ", "").trim()
+            when (cmd) {
+                "new" -> {
+                    TaskGraph.save(app, TaskGraph.Board(goal = rest.ifBlank { "Untitled goal" }))
+                    appendMessage("System", "Created TaskGraph: ${rest.ifBlank { "Untitled goal" }}")
+                }
+                "add" -> {
+                    val parts = rest.split(Regex("\\s+"), limit = 2)
+                    val id = parts.getOrNull(0).orEmpty().trim()
+                    val tail = parts.getOrNull(1).orEmpty().trim()
+                    if (id.isBlank() || tail.isBlank()) {
+                        appendMessage("System", "Usage: /task add <id> <title> [dep:a,b] [owner:local|cloud] [val:non_empty|has_fact|json|file_exists]")
+                    } else {
+                        val depMatch = Regex("""\bdep:([a-zA-Z0-9_,.-]+)""").find(tail)
+                        val ownerMatch = Regex("""\bowner:(local|cloud)""", RegexOption.IGNORE_CASE).find(tail)
+                        val valMatch = Regex("""\bval:(non_empty|has_fact|json|file_exists)""", RegexOption.IGNORE_CASE).find(tail)
+                        val deps = depMatch?.groupValues?.get(1)?.split(",")?.map { it.trim() }?.filter { it.isNotBlank() }.orEmpty()
+                        val owner = ownerMatch?.groupValues?.get(1)?.lowercase() ?: "local"
+                        val validator = valMatch?.groupValues?.get(1)?.lowercase() ?: "non_empty"
+                        val cleanTitle = tail
+                            .replace(Regex("""\bdep:[a-zA-Z0-9_,.-]+"""), "")
+                            .replace(Regex("""\bowner:(?:local|cloud)""", RegexOption.IGNORE_CASE), "")
+                            .replace(Regex("""\bval:(?:non_empty|has_fact|json|file_exists)""", RegexOption.IGNORE_CASE), "")
+                            .replace(Regex("\\s+"), " ").trim()
+                        val b = TaskGraph.load(app)
+                        val step = TaskGraph.Step(id = id, title = cleanTitle, owner = owner, dependsOn = deps, validator = validator)
+                        TaskGraph.save(app, b.copy(steps = b.steps.filterNot { it.id == id } + step))
+                        appendMessage("System", "Added step '$id' ($owner, val:$validator${if (deps.isNotEmpty()) ", after:${deps.joinToString(",")}" else ""}): $cleanTitle")
+                    }
+                }
+                "next" -> {
+                    val nxt = TaskGraph.nextReadyStep(TaskGraph.load(app))
+                    appendMessage("System", if (nxt == null) "No ready step (all verified or blocked)." else "Next ready: ${nxt.id} (${nxt.owner}) — ${nxt.title}")
+                }
+                "run" -> {
+                    val b = TaskGraph.load(app)
+                    val nxt = TaskGraph.nextReadyStep(b)
+                    if (nxt == null) {
+                        appendMessage("System", "No ready step to run. Use /task status to inspect.")
+                    } else {
+                        appendMessage("System", "Running step '${nxt.id}' on ${nxt.owner.uppercase()}...")
+                        viewModelScope.launch(Dispatchers.IO) {
+                            val depCtx = nxt.dependsOn.mapNotNull { did ->
+                                b.steps.firstOrNull { it.id == did && it.status == TaskGraph.Status.VERIFIED }?.let { "[$did] ${it.output.take(400)}" }
+                            }.joinToString("\n")
+                            val wsCtx = SharedWorkspace.buildContext(app, compactLocal = (nxt.owner == "local"))
+                            val errHint = if (nxt.lastError.isNotBlank()) "\nPrevious attempt failed: ${nxt.lastError}. Fix that." else ""
+                            val stepPrompt = buildString {
+                                appendLine("TASK GOAL: ${b.goal}")
+                                appendLine("STEP (${nxt.id}): ${nxt.title}")
+                                if (depCtx.isNotBlank()) appendLine("UPSTREAM VERIFIED OUTPUT:\n$depCtx")
+                                if (wsCtx.isNotBlank()) appendLine(wsCtx)
+                                if (nxt.validator == "has_fact") appendLine("Include FACT: <source tag [WEB]/[DOC:name]/[USER]> or UNKNOWN.")
+                                if (nxt.validator == "json") appendLine("Return ONLY valid JSON.")
+                                if (errHint.isNotBlank()) appendLine(errHint)
+                            }
+                            val out = if (nxt.owner == "cloud") {
+                                val cfg = _cloudConfig.value
+                                runCatching { CloudHelper.ask(cfg.provider, cfg.apiKey, cfg.model, stepPrompt) }.getOrElse { "" }
+                            } else {
+                                runCatching { askLocalSync(stepPrompt) }.getOrElse { "" }
+                            }
+                            val (_, statusMsg) = TaskGraph.recordAttempt(app, nxt.id, out)
+                            appendMessage(if (nxt.owner == "cloud") "Cloud" else "Local", out.ifBlank { "(empty output)" })
+                            appendMessage("System", statusMsg)
+                        }
+                    }
+                }
+                "conflict" -> {
+                    if (rest.isBlank()) appendMessage("System", "Usage: /task conflict <description>")
+                    else {
+                        TaskGraph.addConflict(app, rest)
+                        appendMessage("System", "Logged Blackboard conflict: $rest")
+                    }
+                }
+                "clear" -> {
+                    TaskGraph.save(app, TaskGraph.Board())
+                    appendMessage("System", "Cleared TaskGraph for active workspace.")
+                }
+                else -> appendMessage("System", TaskGraph.summary(app))
+            }
+            return
         }
         if (trimmed.startsWith("/ws", ignoreCase = true) || trimmed.startsWith("/workspace", ignoreCase = true)) {
             val app = getApplication<Application>()
