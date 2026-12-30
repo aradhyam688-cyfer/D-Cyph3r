@@ -277,8 +277,19 @@ object SmpProtocol {
             nextPending = if (isTrustedSource) emptyList() else state.pendingFacts
         }
         val cleanPrevMoves = state.moves.map { it.substringAfter(":").trim() }.filter { it.isNotBlank() }
-        val rawMove = if (isChessTopic(state.topic)) extractChessMove(turn.msg) else ""
-        val move = if (rawMove.isNotBlank() && ChessTracker.isLegalMove(cleanPrevMoves, rawMove)) rawMove else ""
+        val move = if (isChessTopic(state.topic)) {
+            val legal = ChessTracker.legalMoves(cleanPrevMoves)
+            if (legal.isEmpty()) ""
+            else {
+                val cand = extractChessMove(turn.msg)
+                val fromCand = legal.firstOrNull { it.replace(Regex("[+#!?]+$"), "").equals(cand.replace(Regex("[+#!?]+$"), ""), ignoreCase = true) }
+                val fromScan = legal.firstOrNull { lm ->
+                    val base = lm.replace(Regex("[+#!?]+$"), "")
+                    Regex("\\b" + Regex.escape(base) + "\\b").containsMatchIn(turn.msg)
+                }
+                fromCand ?: fromScan ?: legal.first()
+            }
+        } else ""
         val nextMoves = if (move.isNotBlank()) (state.moves + "${turn.speaker.take(1)}:$move").takeLast(120) else state.moves
 
         val lessonEntry = if (turn.learned.isNotBlank()) "[${turn.speaker}] ${turn.learned}" else ""
@@ -314,8 +325,11 @@ object SmpProtocol {
             cb.append("TOPIC: ${state.topic}\n")
             if (isChessTopic(state.topic)) {
                 val cm = state.moves.map { it.substringAfter(":").trim() }.filter { it.isNotBlank() }
-                cb.append("MOVES: ${state.moves.takeLast(10).joinToString(" ").ifBlank { "(opening)" }}\n")
-                cb.append(ChessTracker.promptBlock(cm, maxList = 24)).append("\n")
+                val side = ChessTracker.sideToMove(cm)
+                val legal = ChessTracker.legalMoves(cm)
+                val last = cm.lastOrNull() ?: "(start)"
+                val shown = legal.take(28).joinToString(", ")
+                return "YOU ARE: $side\nLAST MOVE: $last\nLEGAL MOVES: $shown\nReply with ONLY one move from LEGAL MOVES. Example: ${legal.firstOrNull() ?: "e4"}"
             }
             if (state.facts.isNotEmpty()) cb.append("FACTS:\n").append(state.facts.takeLast(3).joinToString("\n") { "- $it" }).append("\n")
             if (state.openConsult.isNotBlank() && !isOpening) cb.append("QUESTION: ${state.openConsult}\n")
