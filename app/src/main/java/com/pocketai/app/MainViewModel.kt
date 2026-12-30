@@ -752,6 +752,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun appendMessage(role: String, text: String, onInserted: ((Long) -> Unit)? = null) {
+        if (text.isNotBlank() && !text.startsWith("[CARDS_LOADING]") && !text.startsWith("[QUIZ_LOADING]") && !text.startsWith("[FILE_CARD]") && !text.startsWith("[IMG_CARD]")) {
+            val recSpk = when {
+                role.contains("user", true) || role.equals("you", true) -> "USER"
+                role.contains("cloud", true) || role.contains("gemini", true) || role.contains("groq", true) || role.contains("openai", true) -> "CLOUD"
+                role.contains("local", true) || role.contains("gguf", true) || role.contains("qwen", true) || role.contains("assistant", true) -> "LOCAL"
+                else -> role.trim().uppercase().take(16).ifBlank { "SYSTEM" }
+            }
+            ConvoRecorder.record(getApplication(), recSpk, text)
+        }
         _messages.update { (it + ChatMessage(role, text)).takeLast(80) }
         viewModelScope.launch(Dispatchers.IO) {
             val id = messageDao.insert(MessageEntity(role = role, text = text))
@@ -1986,6 +1995,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         _messages.value = _messages.value + ChatMessage(m.role, m.text)
                         runCatching { messageDao.insert(MessageEntity(role = m.role, text = m.text)) }
                     }
+                }
+            }
+            return
+        }
+        if (trimmed.startsWith("/record", ignoreCase = true) || trimmed.startsWith("/monitor", ignoreCase = true)) {
+            val app = getApplication<Application>()
+            val arg = trimmed.replaceFirst(Regex("(?i)^/(?:record|monitor)\\s*"), "").trim()
+            val lower = arg.lowercase()
+            when {
+                lower == "on" || lower == "start" -> {
+                    ConvoRecorder.setRecording(app, true)
+                    appendMessage("System", "Convo Monitor ON (${ConvoRecorder.entryCount(app)} entries saved). Use /record export [title] to save .txt to Downloads.")
+                }
+                lower == "off" || lower == "stop" -> {
+                    ConvoRecorder.setRecording(app, false)
+                    appendMessage("System", "Convo Monitor OFF (${ConvoRecorder.entryCount(app)} entries in buffer). Use /record export [title] to save .txt.")
+                }
+                lower == "clear" -> {
+                    ConvoRecorder.clear(app)
+                    appendMessage("System", "Convo Monitor buffer cleared.")
+                }
+                lower.startsWith("export") -> {
+                    val title = arg.replaceFirst(Regex("(?i)^export\\s*"), "").trim().ifBlank { "D-Cyph3r Monitor" }
+                    val res = ConvoRecorder.exportToDownloads(app, title)
+                    appendMessage("System", "Exported dialogue monitor (${ConvoRecorder.entryCount(app)} entries): $res")
+                }
+                else -> {
+                    val state = if (ConvoRecorder.isRecording(app)) "ON" else "OFF"
+                    appendMessage("System", "Convo Monitor is $state (${ConvoRecorder.entryCount(app)} entries).\nUsage: /record on | /record off | /record export [title] | /record clear")
                 }
             }
             return
