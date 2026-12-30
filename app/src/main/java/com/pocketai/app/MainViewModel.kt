@@ -760,6 +760,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 else -> role.trim().uppercase().take(16).ifBlank { "SYSTEM" }
             }
             ConvoRecorder.record(getApplication(), recSpk, text)
+            SharedWorkspace.appendChat(getApplication(), recSpk, text)
         }
         _messages.update { (it + ChatMessage(role, text)).takeLast(80) }
         viewModelScope.launch(Dispatchers.IO) {
@@ -2017,6 +2018,66 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 return
             }
+        }
+        if (trimmed.startsWith("/ws", ignoreCase = true) || trimmed.startsWith("/workspace", ignoreCase = true)) {
+            val app = getApplication<Application>()
+            val arg = trimmed.replaceFirst(Regex("(?i)^/(?:ws|workspace)\\s*"), "").trim()
+            val cmd = arg.substringBefore(" ").lowercase()
+            val rest = arg.substringAfter(" ", "").trim()
+            when (cmd) {
+                "new", "use", "switch" -> {
+                    if (rest.isBlank()) appendMessage("System", "Usage: /ws use <name>")
+                    else {
+                        val slug = SharedWorkspace.setActive(app, rest)
+                        appendMessage("System", "Active workspace: $slug\n${SharedWorkspace.summary(app)}")
+                    }
+                }
+                "list" -> {
+                    val all = SharedWorkspace.listWorkspaces(app).ifEmpty { listOf(SharedWorkspace.activeName(app)) }
+                    appendMessage("System", "Workspaces: ${all.joinToString(", ")} (active: ${SharedWorkspace.activeName(app)})")
+                }
+                "plan" -> {
+                    if (rest.isBlank()) appendMessage("System", SharedWorkspace.readPlan(app).ifBlank { "(Plan is empty. Use /ws plan <task> to add an item.)" })
+                    else {
+                        SharedWorkspace.appendPlanItem(app, rest)
+                        appendMessage("System", "Added to ${SharedWorkspace.activeName(app)}/plan.md:\n- [ ] $rest")
+                    }
+                }
+                "setplan" -> {
+                    SharedWorkspace.setPlan(app, rest)
+                    appendMessage("System", "Updated ${SharedWorkspace.activeName(app)}/plan.md.")
+                }
+                "doc" -> {
+                    if (!rest.contains("|")) {
+                        val docs = SharedWorkspace.listDocs(app)
+                        appendMessage("System", if (docs.isEmpty()) "No docs yet. Use /ws doc <title> | <content>" else "Docs: ${docs.joinToString(", ")}")
+                    } else {
+                        val title = rest.substringBefore("|").trim()
+                        val body = rest.substringAfter("|").trim()
+                        val saved = SharedWorkspace.saveDoc(app, title, body)
+                        appendMessage("System", "Saved doc: ${SharedWorkspace.activeName(app)}/docs/$saved")
+                    }
+                }
+                "note", "misc" -> {
+                    if (rest.isBlank()) appendMessage("System", SharedWorkspace.readMisc(app).ifBlank { "(Misc/notes empty. Use /ws note <text>)" })
+                    else {
+                        SharedWorkspace.appendMisc(app, rest)
+                        appendMessage("System", "Added note to ${SharedWorkspace.activeName(app)}/misc.md")
+                    }
+                }
+                "context", "ctx" -> {
+                    val c = SharedWorkspace.buildContext(app, compactLocal = false).ifBlank { "(Workspace is empty)" }
+                    appendMessage("System", "Shared Workspace Context:\n$c")
+                }
+                "export" -> {
+                    val res = SharedWorkspace.exportBundleToDownloads(app)
+                    appendMessage("System", "Exported workspace bundle: $res")
+                }
+                else -> {
+                    appendMessage("System", "${SharedWorkspace.summary(app)}\n\nCommands: /ws use <name> | /ws list | /ws plan <item> | /ws doc <title> | <text> | /ws note <text> | /ws context | /ws export")
+                }
+            }
+            return
         }
         if (trimmed.startsWith("/record", ignoreCase = true) || trimmed.startsWith("/monitor", ignoreCase = true)) {
             val app = getApplication<Application>()
