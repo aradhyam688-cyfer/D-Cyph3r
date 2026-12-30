@@ -303,8 +303,26 @@ object SmpProtocol {
         otherLbl: String,
         isOpening: Boolean,
         antiLoop: Boolean,
-        webSnippet: String = ""
+        webSnippet: String = "",
+        compactLocal: Boolean = false
     ): String {
+        if (compactLocal) {
+            val cb = StringBuilder()
+            cb.append("ROLE: $curLbl (partner: $otherLbl)\n")
+            cb.append("TOPIC: ${state.topic}\n")
+            if (isChessTopic(state.topic)) {
+                cb.append("MOVES: ${state.moves.takeLast(8).joinToString(" ").ifBlank { "(opening)" }}\n")
+                cb.append("RULE: Start MSG with ONE legal SAN move (e.g. e4, Nf3, O-O). No extra prose moves.\n")
+            }
+            if (state.facts.isNotEmpty()) cb.append("FACTS:\n").append(state.facts.takeLast(3).joinToString("\n") { "- $it" }).append("\n")
+            if (state.openConsult.isNotBlank() && !isOpening) cb.append("QUESTION: ${state.openConsult}\n")
+            if (webSnippet.isNotBlank()) cb.append("WEB: ${webSnippet.take(280)}\n")
+            val last2 = recent.takeLast(2)
+            if (last2.isNotEmpty()) cb.append("RECENT:\n").append(last2.joinToString("\n") { "${it.speaker}: ${it.msg.take(220)}" }).append("\n")
+            if (antiLoop) cb.append("WARNING: Do NOT repeat your last message. Give a new move/point.\n")
+            cb.append("FORMAT (plain text, no Sir, no LaTeX):\nMSG: <1-3 short sentences>\nFACT: <1 short fact or none>\nSTATUS: CONTINUE")
+            return cb.toString()
+        }
         val sb = StringBuilder()
         sb.append("SMP v1 Protocol — You are $curLbl talking autonomously with $otherLbl.\n")
         sb.append("Topic: ${state.topic}\n")

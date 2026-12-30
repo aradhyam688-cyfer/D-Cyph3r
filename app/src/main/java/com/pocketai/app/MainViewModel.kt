@@ -644,7 +644,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             otherLbl = otherLbl,
                             isOpening = (state.lastSeq == 0),
                             antiLoop = false,
-                            webSnippet = webSnippet
+                            webSnippet = webSnippet,
+                            compactLocal = (curId == "local")
                         )
                         var raw = askModelWithRetry(curId, prompt)
                         if (!_isDebating.value) return@launch
@@ -668,7 +669,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         }
                         if (prevMine.isNotBlank() && SmpProtocol.isEcho(prevMine, parsed.msg)) {
-                            val nudge = SmpProtocol.buildTurnPrompt(state, recent, recalled, curLbl, otherLbl, isOpening = false, antiLoop = true)
+                            val nudge = SmpProtocol.buildTurnPrompt(state, recent, recalled, curLbl, otherLbl, isOpening = false, antiLoop = true, compactLocal = (curId == "local"))
                             val retryRaw = askModelWithRetry(curId, nudge, maxRetries = 1)
                             if (!_isDebating.value) return@launch
                             if (retryRaw.isNotBlank() && !retryRaw.startsWith("Cloud error") && !retryRaw.startsWith("[")) {
