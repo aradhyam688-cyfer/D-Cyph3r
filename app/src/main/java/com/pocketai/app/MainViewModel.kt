@@ -1896,9 +1896,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         loadMacros()[trimmed.lowercase()]?.let { cmd -> appendMessage("You", trimmed); appendMessage("Tool", "Macro: $cmd"); sendMessage(cmd); return }
         if (Regex("""(?i)^/re?a?search\s+""").containsMatchIn(trimmed)) { val rq = trimmed.replaceFirst(Regex("""(?i)^/re?a?search\s+"""), "").trim(); appendMessage("You", trimmed); runResearch(rq); return }
-        if (trimmed.startsWith("/debate ", ignoreCase = true) || trimmed.startsWith("/talk ", ignoreCase = true)) {
-            val dq = trimmed.replaceFirst(Regex("(?i)^/(?:debate|talk)\\s+"), "").trim()
-            appendMessage("You", trimmed); startModelTalk(dq); return
+        val isSmpSlash = Regex("(?i)^/(?:debate|talk|collab|chess)(?:\\s+|$)").containsMatchIn(trimmed)
+        val isSmpNatural = !trimmed.startsWith("what is ", true) && !trimmed.startsWith("how does ", true) && !trimmed.startsWith("explain ", true) &&
+            Regex("""(?i)(?:\b(?:let|have|make|ask)\s+(?:the\s+|both\s+)?models?\s+(?:debate|talk|discuss|research|brainstorm|play)|\b(?:collective|collaborative|joint)\s+research\b|\bstart\s+(?:a\s+)?(?:debate|model\s+talk|chess\s+game)\b|\bplay\s+(?:turn[- ]?based\s+)?chess\b)""").containsMatchIn(trimmed)
+        if (isSmpSlash || isSmpNatural) {
+            val dq = trimmed.replaceFirst(Regex("(?i)^/(?:debate|talk|collab|chess)\\s*"), "").trim()
+                .ifBlank { if (trimmed.contains("chess", true)) "play turn based chess" else trimmed }
+            if (Regex("(?i)\b(?:research|investigate|collective|collaborative)\b").containsMatchIn(trimmed)) {
+                _liveWeb.value = true
+            }
+            appendMessage("You", trimmed)
+            startModelTalk(dq)
+            return
         }
         if (trimmed.startsWith("/council ", ignoreCase = true)) { val cq = trimmed.removePrefix("/council ").trim(); appendMessage("You", trimmed); runCouncil(cq); return }
         if (trimmed.startsWith("/cloud ", ignoreCase = true) || trimmed.startsWith("ask online ", ignoreCase = true)) {
