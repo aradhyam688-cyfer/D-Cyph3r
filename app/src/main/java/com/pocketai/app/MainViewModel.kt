@@ -1999,6 +1999,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             return
         }
+        val imgMatch = Regex("""(?i)^(?:/(?:img|image)\s+(.+)|(?:generate|create|make|draw)\s+(?:me\s+)?(?:an?\s+)?(?:image|picture|photo|illustration)\s+(?:of|showing)\s+(.+))$""").find(trimmed)
+        if (imgMatch != null) {
+            val imgPrompt = (imgMatch.groupValues[1].ifBlank { imgMatch.groupValues[2] }).trim()
+            if (imgPrompt.isNotBlank()) {
+                appendMessage("User", trimmed)
+                appendMessage("System", "Generating free image (may take 5-20s)...")
+                val app = getApplication<Application>()
+                viewModelScope.launch(Dispatchers.IO) {
+                    val res = FreeImageHelper.generateAndSave(app, imgPrompt)
+                    if (res.ok) {
+                        appendMessage("Cloud (Free Image)", "[IMG_CARD]${res.uri}")
+                        appendMessage("System", "Saved to Downloads/${res.fileName}")
+                    } else {
+                        appendMessage("System", "Image generation failed: ${res.error}")
+                    }
+                }
+                return
+            }
+        }
         if (trimmed.startsWith("/record", ignoreCase = true) || trimmed.startsWith("/monitor", ignoreCase = true)) {
             val app = getApplication<Application>()
             val arg = trimmed.replaceFirst(Regex("(?i)^/(?:record|monitor)\\s*"), "").trim()
