@@ -1973,6 +1973,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             return
         }
+        if (trimmed.startsWith("/importchat", ignoreCase = true)) {
+            val payload = trimmed.replaceFirst(Regex("(?i)^/importchat\\s*"), "").trim()
+            val bundle = DChatFormat.parse(payload)
+            if (bundle == null || bundle.messages.isEmpty()) {
+                appendMessage("Tool", "Could not parse chat. Paste DChat JSON or lines starting with 'You:' and 'Gemini:'.")
+            } else {
+                appendMessage("Tool", "Imported ${bundle.messages.size} messages from \"${bundle.title}\" (${bundle.source}).")
+                viewModelScope.launch(Dispatchers.IO) {
+                    bundle.messages.forEach { m ->
+                        _messages.value = _messages.value + ChatMessage(m.role, m.text)
+                        runCatching { messageDao.insert(MessageEntity(role = m.role, text = m.text)) }
+                    }
+                }
+            }
+            return
+        }
+        if (trimmed.startsWith("/exportchat", ignoreCase = true)) {
+            val title = trimmed.replaceFirst(Regex("(?i)^/exportchat\\s*"), "").trim().ifBlank { "D-Cyph3r Chat" }
+            val slug = title.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').take(20).ifBlank { "chat" }
+            val fileName = "dchat_${slug}_${System.currentTimeMillis() / 1000}.txt"
+            val json = DChatFormat.toJson(title, _messages.value)
+            val app = getApplication<Application>()
+            val res = DeviceFileHelper.saveTextToDownloads(app, fileName, json, "text/plain")
+            val uriQ = runCatching {
+                app.contentResolver.query(
+                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    arrayOf(android.provider.MediaStore.MediaColumns._ID),
+                    "${android.provider.MediaStore.MediaColumns.DISPLAY_NAME}=?",
+                    arrayOf(fileName),
+                    "${android.provider.MediaStore.MediaColumns.DATE_ADDED} DESC"
+                )?.use { c -> if (c.moveToFirst()) android.content.ContentUris.withAppendedId(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0)).toString() else "" }
+            }.getOrNull().orEmpty()
+            if (uriQ.isNotBlank()) appendMessage("Assistant", "[FILE_CARD]$fileName|text/plain|$uriQ")
+            else appendMessage("Tool", res)
+            return
+        }
         if (trimmed.startsWith("/council ", ignoreCase = true)) { val cq = trimmed.removePrefix("/council ").trim(); appendMessage("You", trimmed); runCouncil(cq); return }
         if (trimmed.startsWith("/cloud ", ignoreCase = true) || trimmed.startsWith("ask online ", ignoreCase = true)) {
             val q = trimmed.replaceFirst(Regex("""(?i)^(?:/cloud|ask online)\s+"""), "").trim()
