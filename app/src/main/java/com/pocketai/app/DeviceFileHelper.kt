@@ -101,4 +101,21 @@ object DeviceFileHelper {
         }
         "No file matching '$query' in Downloads"
     }.getOrElse { "Read error: ${it.message}" }
+
+    fun saveSlidesToDownloads(ctx: Context, fileName: String, title: String, body: String): String {
+        val safeName = if (fileName.lowercase().endsWith(".html")) fileName else "$fileName.html"
+        val blocks = body.split(Regex("(?im)^\\s*(?:#+\\s*)?(?:slide\\s*\\d+[:.-]?|---+)\\s*")).map { it.trim() }.filter { it.isNotBlank() }
+        val sections = if (blocks.size >= 2) blocks else body.lines().filter { it.isNotBlank() }.chunked(5).map { it.joinToString("\n") }
+        val esc = { t: String -> t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;") }
+        val bulletRx = Regex("^[-*\\u2022\\d.)]+\\s*")
+        val slidesHtml = sections.mapIndexed { idx, blk ->
+            val ls = blk.lines().map { it.trim().replace("**", "") }.filter { it.isNotBlank() }
+            val h = esc(ls.firstOrNull()?.replace(Regex("^#+\\s*"), "") ?: "$title (${idx + 1})")
+            val items = ls.drop(1).joinToString("") { "<li>${esc(it.replace(bulletRx, ""))}</li>" }
+            "<section class='slide'><h1>$h</h1><ul>$items</ul><span class='num'>${idx + 1} / ${sections.size}</span></section>"
+        }.joinToString("\n")
+        val css = "body{margin:0;font-family:sans-serif;background:#0d0b14;color:#f5f3fa}.slide{min-height:92vh;padding:36px 28px;border-bottom:1px solid #2b243d;display:flex;flex-direction:column;justify-content:center;position:relative}h1{color:#a855f7;font-size:28px;margin-bottom:16px}ul{font-size:18px;line-height:1.6}.num{position:absolute;bottom:14px;right:20px;color:#888;font-size:13px}"
+        val html = "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>${esc(title)}</title><style>$css</style></head><body>$slidesHtml</body></html>"
+        return saveTextToDownloads(ctx, safeName, html, "text/html")
+    }
 }

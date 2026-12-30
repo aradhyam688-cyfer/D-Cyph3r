@@ -385,6 +385,14 @@ private fun cleanQuizMath(t: String): String = t
 
 @Composable
 fun InteractiveFlashcardsCard(rawText: String, accentColor: Color) {
+    if (rawText.trim().startsWith("[FILE_CARD]")) {
+        val parts = rawText.trim().removePrefix("[FILE_CARD]").split("|", limit = 3)
+        if (parts.size == 3) { InlineFileDownloadCard(parts[0], parts[1], parts[2], accentColor); return }
+    }
+    if (rawText.trim().startsWith("[IMG_CARD]")) {
+        val u = rawText.trim().removePrefix("[IMG_CARD]").trim()
+        if (u.isNotBlank()) { InlineImagePreviewCard(u, accentColor); return }
+    }
     if (rawText.trim() == "[CARDS_LOADING]") { AuroraShimmerCard(accentColor, "Building Flashcards..."); return }
     val jsonStr = remember(rawText) { Regex("\\[CARDS_DATA\\]([\\s\\S]*?)\\[/CARDS_DATA\\]").find(rawText)?.groupValues?.get(1)?.trim().orEmpty() }
     val cards = remember(jsonStr) {
@@ -555,6 +563,90 @@ fun InteractiveQuizCard(rawText: String, accentColor: Color) {
                 }, shape = RoundedCornerShape(12.dp), color = accentColor, modifier = Modifier.weight(1f).height(38.dp)) {
                     Box(contentAlignment = Alignment.Center) { Text(if (idx + 1 < items.size) "Next Question" else "View Score", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = Color.White) }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun InlineFileDownloadCard(name: String, mime: String, uriStr: String, accentColor: Color) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val ext = name.substringAfterLast('.', "file").uppercase()
+    val badgeColor = when (ext) {
+        "PDF" -> Color(0xFFEF4444)
+        "CSV" -> Color(0xFF4ADE80)
+        "HTML", "PPT", "PPTX" -> Color(0xFFF97316)
+        "MD", "TXT" -> ObsidianTheme.Cyan
+        else -> accentColor
+    }
+    Surface(
+        color = Color(0xD813101C),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Surface(color = badgeColor.copy(alpha = 0.2f), shape = RoundedCornerShape(10.dp)) {
+                Text(ext.take(4), modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), style = ObsidianTheme.Mono.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp), color = badgeColor)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = ObsidianTheme.TextPrimary, maxLines = 1)
+                Text("Saved in Downloads/D-Cyph3r", style = MaterialTheme.typography.labelSmall, color = ObsidianTheme.Muted)
+            }
+            TextButton(onClick = {
+                runCatching {
+                    val u = android.net.Uri.parse(uriStr)
+                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).setDataAndType(u, mime).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    ctx.startActivity(android.content.Intent.createChooser(intent, "Open $name"))
+                }
+            }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Open", color = accentColor) }
+            IconButton(onClick = {
+                runCatching {
+                    val u = android.net.Uri.parse(uriStr)
+                    val share = android.content.Intent(android.content.Intent.ACTION_SEND).setType(mime).putExtra(android.content.Intent.EXTRA_STREAM, u).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    ctx.startActivity(android.content.Intent.createChooser(share, "Share $name"))
+                }
+            }, modifier = Modifier.size(28.dp)) { Icon(Icons.Rounded.Share, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(16.dp)) }
+        }
+    }
+}
+
+@Composable
+fun InlineImagePreviewCard(uriStr: String, accentColor: Color) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val bmp by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, uriStr) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val u = android.net.Uri.parse(uriStr)
+                ctx.contentResolver.openInputStream(u)?.use { st ->
+                    android.graphics.BitmapFactory.decodeStream(st)?.asImageBitmap()
+                }
+            }.getOrNull()
+        }
+    }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = ObsidianTheme.Card,
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.4f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (bmp != null) {
+                androidx.compose.foundation.Image(
+                    bitmap = bmp!!,
+                    contentDescription = "Attachment",
+                    contentScale = androidx.compose.ui.layout.ContentScale.FillWidth,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = {
+                    runCatching {
+                        val u = android.net.Uri.parse(uriStr)
+                        val share = android.content.Intent(android.content.Intent.ACTION_SEND).setType("image/*").putExtra(android.content.Intent.EXTRA_STREAM, u).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        ctx.startActivity(android.content.Intent.createChooser(share, "Share Image"))
+                    }
+                }) { Text("Share Image", color = accentColor) }
             }
         }
     }

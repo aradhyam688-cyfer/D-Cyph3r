@@ -1909,6 +1909,70 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             startModelTalk(dq)
             return
         }
+        Regex("""(?i)^(?:/(?:make|create|export)\s+(pdf|slides|ppt|pptx|csv|md|txt)\s+(.+)|(?:make|create|generate|export)\s+(?:a\s+|an\s+)?(pdf|presentation|ppt|pptx|slides|csv|document|doc|markdown|txt)\s+(?:on|about|for|of)\s+(.+))$""").find(trimmed)?.let { fm ->
+            val rawKind = (fm.groupValues[1].ifBlank { fm.groupValues[3] }).lowercase()
+            val topicF = fm.groupValues[2].ifBlank { fm.groupValues[4] }.trim()
+            val kind = when (rawKind) {
+                "ppt", "pptx", "slides", "presentation" -> "slides"
+                "document", "doc", "pdf" -> "pdf"
+                "csv" -> "csv"
+                "markdown", "md" -> "md"
+                else -> "txt"
+            }
+            appendMessage("You", trimmed)
+            _isGenerating.value = true
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    val cfgF = _cloudConfig.value
+                    val useCloudF = cfgF.apiKey.isNotBlank() && !_offlineOnly.value && isOnline()
+                    val promptF = when (kind) {
+                        "slides" -> "Create a clean 6-slide presentation on '$topicF'. Format each slide starting with 'Slide 1: Title' followed by 3-4 concise bullet lines."
+                        "csv" -> "Output ONLY a clean CSV table with header row for '$topicF'. No markdown fences or commentary."
+                        else -> "Write a well-structured, factual document on '$topicF' with clear headings and bullet points."
+                    }
+                    val body = if (useCloudF) CloudHelper.ask(cfgF.provider, cfgF.apiKey, cfgF.model, promptF) else askLocalSync(promptF)
+                    if (body.isBlank() || body.startsWith("Cloud error")) {
+                        appendMessage("Tool", "Could not generate file content: ${body.ifBlank { "load a local model or set Cloud API key" }}")
+                        return@launch
+                    }
+                    val slug = topicF.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_').take(20).ifBlank { "doc" }
+                    val app = getApplication<Application>()
+                    val res = when (kind) {
+                        "pdf" -> DeviceFileHelper.savePdfToDownloads(app, "${slug}.pdf", topicF, body)
+                        "slides" -> DeviceFileHelper.saveSlidesToDownloads(app, "${slug}_slides.html", topicF, body)
+                        "csv" -> DeviceFileHelper.saveTextToDownloads(app, "${slug}.csv", body, "text/csv")
+                        "md" -> DeviceFileHelper.saveTextToDownloads(app, "${slug}.md", body, "text/markdown")
+                        else -> DeviceFileHelper.saveTextToDownloads(app, "${slug}.txt", body, "text/plain")
+                    }
+                    val ext = if (kind == "slides") "html" else kind
+                    val mime = when (kind) {
+                        "pdf" -> "application/pdf"
+                        "slides" -> "text/html"
+                        "csv" -> "text/csv"
+                        "md" -> "text/markdown"
+                        else -> "text/plain"
+                    }
+                    val fileName = if (kind == "slides") "${slug}_slides.html" else "${slug}.$ext"
+                    val uriQuery = runCatching {
+                        app.contentResolver.query(
+                            android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                            arrayOf(android.provider.MediaStore.MediaColumns._ID),
+                            "${android.provider.MediaStore.MediaColumns.DISPLAY_NAME}=?",
+                            arrayOf(fileName),
+                            "${android.provider.MediaStore.MediaColumns.DATE_ADDED} DESC"
+                        )?.use { c -> if (c.moveToFirst()) android.content.ContentUris.withAppendedId(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0)).toString() else "" }
+                    }.getOrNull().orEmpty()
+                    if (uriQuery.isNotBlank()) {
+                        appendMessage(if (useCloudF) "Cloud (${cfgF.provider.label})" else "Assistant", "[FILE_CARD]$fileName|$mime|$uriQuery")
+                    } else {
+                        appendMessage("Tool", res)
+                    }
+                } finally {
+                    _isGenerating.value = false
+                }
+            }
+            return
+        }
         if (trimmed.startsWith("/council ", ignoreCase = true)) { val cq = trimmed.removePrefix("/council ").trim(); appendMessage("You", trimmed); runCouncil(cq); return }
         if (trimmed.startsWith("/cloud ", ignoreCase = true) || trimmed.startsWith("ask online ", ignoreCase = true)) {
             val q = trimmed.replaceFirst(Regex("""(?i)^(?:/cloud|ask online)\s+"""), "").trim()
