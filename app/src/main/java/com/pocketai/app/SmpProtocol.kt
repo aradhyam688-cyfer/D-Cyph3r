@@ -317,7 +317,8 @@ object SmpProtocol {
         isOpening: Boolean,
         antiLoop: Boolean,
         webSnippet: String = "",
-        compactLocal: Boolean = false
+        compactLocal: Boolean = false,
+        workspaceContext: String = ""
     ): String {
         if (compactLocal) {
             val cb = StringBuilder()
@@ -331,6 +332,7 @@ object SmpProtocol {
                 val shown = legal.take(28).joinToString(", ")
                 return "YOU ARE: $side\nLAST MOVE: $last\nLEGAL MOVES: $shown\nReply with ONLY one move from LEGAL MOVES. Example: ${legal.firstOrNull() ?: "e4"}"
             }
+            if (workspaceContext.isNotBlank() && !isChessTopic(state.topic)) cb.append(workspaceContext).append("\n")
             if (state.facts.isNotEmpty()) cb.append("FACTS:\n").append(state.facts.takeLast(3).joinToString("\n") { "- $it" }).append("\n")
             if (state.openConsult.isNotBlank() && !isOpening) cb.append("QUESTION: ${state.openConsult}\n")
             if (webSnippet.isNotBlank()) cb.append("WEB: ${webSnippet.take(280)}\n")
@@ -349,6 +351,7 @@ object SmpProtocol {
             sb.append("CHESS RULE: Start MSG with ONE legal standard algebraic move (e.g. '1. e4', '1... e5', '2. Nf3', 'O-O'). Never invent non-existent moves or repeat a plan without playing a concrete square move.\n")
         }
         if (isOpening) sb.append("Jump straight in with a concrete opening move or point—do NOT say 'Ready when you are' or 'Your move'.\n")
+        if (workspaceContext.isNotBlank() && !isChessTopic(state.topic)) sb.append("\n").append(workspaceContext).append("\n")
         if (state.summary.isNotBlank()) sb.append("\n[MEMORY SUMMARY]\n${state.summary}\n")
         if (isChessTopic(state.topic)) {
             val cm = state.moves.map { it.substringAfter(":").trim() }.filter { it.isNotBlank() }
